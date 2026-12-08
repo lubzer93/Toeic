@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TOEIC Coach</title>
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TOEIC">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <a class="brand" href="#home" aria-label="TOEIC Coach">
+      <svg viewBox="0 0 34 34" aria-hidden="true"><path d="M4 26 L13 17 L21 17 L30 8" stroke="#e6261f" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 12 L30 12" stroke="#0a5cff" stroke-width="5" stroke-linecap="round" opacity=".9"/><circle cx="13" cy="17" r="4.2" fill="#fff" stroke="#111" stroke-width="2.4"/><circle cx="30" cy="8" r="3.6" fill="#ffb400" stroke="#111" stroke-width="2"/></svg>
+      <span>TOEIC Coach</span>
+    </a>
+    <nav class="stations" id="nav" aria-label="Navigation"></nav>
+    <div class="lang" role="group" aria-label="Langue / Language">
+      <button type="button" data-lang="fr">FR</button><button type="button" data-lang="en">EN</button>
+    </div>
+  </div>
+</header>
+<main id="app"><p class="muted">Chargement… / Loading…</p></main>
+<div id="print"></div>
+<script src="js/data/categories.js"></script>
+<script src="js/data/part5.js"></script>
+<script src="js/data/part6.js"></script>
+<script src="js/data/part7.js"></script>
+<script src="js/data/listening.js"></script>
+<script src="js/data/vocab.js"></script>
+<script src="js/data/guide.js"></script>
+<script src="js/data/productive.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/omr.js"></script>
+<script src="js/core.js"></script>
+<script src="js/session.js"></script>
+<script src="js/views.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
