@@ -21,8 +21,8 @@ const KEY = 'toeic-coach-v1';
 const DEF = () => ({
   v: 1, lang: (navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en', onboarded: false,
   profile: {level: 'b1', target: 785, exam: '', minutes: 30},
-  cards: {}, custom: [], qs: {}, errors: {}, days: {}, tests: [], log: [], xp: 0, writing: [], paper: {}, placement: null,
-  settings: {rate: 1, accent: 'mix', dir: 'en-fr', strictAudio: true}
+  cards: {}, cardLog: [], irr: {}, custom: [], qs: {}, errors: {}, days: {}, tests: [], log: [], xp: 0, writing: [], paper: {}, placement: null,
+  settings: {rate: 1, accent: 'mix', dir: 'en-fr', strictAudio: true, wordLevel: 'auto'}
 });
 let S = DEF();
 function load(){
@@ -177,12 +177,15 @@ function pick(part, n, opt = {}){
     if (opt.k && SETS[u.set] && (opt.k === 1 ? SETS[u.set].k !== 1 : SETS[u.set].k === 1)) s -= 100;
     return {u, s};
   });
-  const hand = scored.sort((a, b) => b.s - a.s).filter(x => x.s > -50).map(x => x.u);
+  /* items far from the learner's level only come once the suitable ones run out */
+  const fits = u => Math.abs(u.d - pd) <= 1.2;
+  const ranked = scored.sort((a, b) => b.s - a.s).filter(x => x.s > -50).map(x => x.u);
+  const hand = [...ranked.filter(fits), ...ranked.filter(u => !fits(u))];
   if (!GEN.has(part) || (opt.k && opt.k !== 1)) return hand.slice(0, n);
   /* mix in freshly generated items (never seen before), closest to the learner's level */
   const share = {p5: 0.4, p7: 0.34, l2: 0.5}[part];
   const handSel = hand.slice(0, n - Math.round(n * share)), g = n - handSel.length;
-  const cand = GEN.units(part, g * 3, opt).map(u => ({u, s: Math.abs(u.d - pd) + Math.random() * 0.8})).sort((a, b) => a.s - b.s).map(x => x.u);
+  const cand = GEN.units(part, g * 4, opt).map(u => ({u, s: Math.abs(u.d - pd) + Math.random() * 0.8 + (fits(u) ? 0 : 5)})).sort((a, b) => a.s - b.s).map(x => x.u);
   cand.slice(g).forEach(GEN.drop);
   return shuffle([...handSel, ...cand.slice(0, g)]);
 }

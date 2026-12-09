@@ -285,12 +285,60 @@ const GEN = (() => {
     const pool = same.length >= 3 ? same : P.filter(x => x !== it);
     const d = pkn(r, pool, 3).map(x => x.w[0]);
     const m = it.w[3].match(it.re)[0];
-    return {c: 'vc', d: Math.min(3, it.w[4] || 2), q: it.w[3].replace(it.re, '___'), o: [m, ...d.map(x => /^[A-Z]/.test(m) ? cap(x) : x)], x: [`${it.w[0]} = ${it.w[1]} (${it.w[2]}).`, `${it.w[0]}: ${it.w[2]}.`]};
+    return {c: 'vc', d: Math.max(1, Math.min(3, it.w[4] ?? 2)), q: it.w[3].replace(it.re, '___'), o: [m, ...d.map(x => /^[A-Z]/.test(m) ? cap(x) : x)], x: [`${it.w[0]} = ${it.w[1]} (${it.w[2]}).`, `${it.w[0]}: ${it.w[2]}.`]};
   }
 
-  const P5T = {vt: gTense, cd: gCond, wf: gForm, wa: gAdv, pp: gPrep, pr: gPron, cp: gComp, sv: gSV, rl: gRel, cj: gConj, qt: gQuant, vc: gVoc};
-  const P5W = {vt: 3, cd: 1, wf: 3, wa: 1.5, pp: 2, pr: 1.5, cp: 1.5, sv: 1.2, rl: 1.2, cj: 2, qt: 1.2, vc: 3};
-  const P5CAT = {vt: 'vt', cd: 'cd', wf: 'wf', wa: 'wf', pp: 'pp', pr: 'pr', cp: 'cp', sv: 'sv', rl: 'rl', cj: 'cj', qt: 'qt', vc: 'vc'};
+  /* irregular verbs: [base, past sentence, participle sentence] ({p} = a person, {c} = a company) */
+  const IVS = [
+    ['send', '{p} ___ the signed contract to the client yesterday.', 'The invoices have already been ___ to the accounting department.'],
+    ['write', '{p} ___ the press release last night.', 'The user manual was ___ by our technical team.'],
+    ['buy', '{c} ___ three new delivery trucks last month.', 'The tickets for the conference have already been ___.'],
+    ['sell', 'Last winter, the store ___ all of its coats in two weeks.', 'More than ten thousand copies have been ___ since January.'],
+    ['choose', 'The committee ___ a new logo at last Monday\'s meeting.', 'The venue for the conference has not been ___ yet.'],
+    ['begin', 'The renovation work ___ two weeks ago.', 'The recruitment process has already ___.'],
+    ['take', '{p} ___ the train to the airport yesterday morning.', 'The decision was ___ after a long discussion.'],
+    ['give', 'The director ___ a short speech at the opening ceremony last year.', 'All new employees are ___ a laptop on their first day.'],
+    ['speak', '{p} ___ to the clients about the delay yesterday.', 'Spanish and Portuguese are ___ at our São Paulo office.'],
+    ['bring', '{p} ___ some samples to the meeting last Friday.', 'The problem was ___ to the manager\'s attention last week.'],
+    ['build', '{c} ___ its first factory in 1998.', 'The new warehouse was ___ in less than a year.'],
+    ['make', '{p} ___ several changes to the schedule yesterday.', 'The final decision will be ___ by the board.'],
+    ['find', 'Yesterday, the technician quickly ___ the cause of the problem.', 'The missing files were ___ in the storage room.'],
+    ['lose', '{c} ___ two important clients last year.', 'Several packages were ___ during the move.'],
+    ['pay', '{p} ___ the hotel bill with a company credit card last night.', 'All invoices must be ___ within thirty days.'],
+    ['spend', 'Yesterday, the marketing team ___ the whole morning on the new campaign.', 'Most of the budget has already been ___.'],
+    ['meet', '{p} ___ the new investors at the airport last night.', 'The sales target was ___ two weeks before the deadline.'],
+    ['leave', '{p} ___ the office early yesterday to catch a flight.', 'A message was ___ at the front desk for you.'],
+    ['tell', '{p} ___ the team about the new policy last Monday.', 'Employees were ___ to arrive early on Friday.'],
+    ['know', "At yesterday's meeting, nobody ___ the answer to the client's question.", 'The company is well ___ for its excellent service.'],
+    ['grow', 'Sales ___ by 15 percent last quarter.', 'Our customer base has ___ steadily since 2020.'],
+    ['rise', 'Fuel prices ___ sharply last month.', 'The number of online orders has ___ every year.'],
+    ['fall', 'Profits ___ slightly last summer.', 'Sales have ___ since the competitor opened a store nearby.'],
+    ['hold', 'The company ___ its annual meeting in Lisbon last year.', 'The workshop will be ___ in Room 204.'],
+    ['lead', '{p} ___ the negotiations with the supplier last week.', 'The project is ___ by an experienced engineer.'],
+    ['teach', '{p} ___ a training session on the new software yesterday.', 'The course is ___ by two experts from the industry.'],
+    ['forget', 'Last week, {p} ___ to sign the delivery form.', 'The password was ___, so it had to be reset.'],
+    ['break', 'One of the printers ___ down two hours ago.', 'The window was ___ during the storm.'],
+    ['draw', 'Last month, the architect ___ the first plans in two days.', 'The winners will be ___ at random on Friday.'],
+    ['withdraw', '{c} ___ its offer at the last minute yesterday.', 'The product has been ___ from the market.'],
+    ['oversee', 'Last spring, {p} ___ the installation of the new equipment.', 'The project will be ___ by the regional director.'],
+    ['undertake', '{c} ___ a major restructuring last year.', 'A full review of our procedures has been ___.']
+  ];
+  const irrForms = b => (window.IRR || []).find(v => v[0] === b);
+  const regEd = b => /e$/.test(b) ? b + 'd' : /[^aeiou]y$/.test(b) ? b.slice(0, -1) + 'ied' : b + 'ed';
+  const PASS = /\b(been|was|were|are|is|be)( well)? ___/;
+  function gIrr(r){
+    const [b, s1, s2] = pk(r, IVS), f = irrForms(b); if (!f) return gTense(r);
+    const pp = r() < 0.5, ans = (pp ? f[2] : f[1]).split('/')[0], other = (pp ? f[1] : f[2]).split('/')[0];
+    const q = (pp ? s2 : s1).replace('{p}', person(r).name).replace('{c}', pk(r, COMP));
+    const o = uniq([ans, other, b, regEd(b), b + 'ing'].filter((x, i) => i === 0 || x !== ans)).slice(0, 4);
+    const fr = pp ? `Après ${PASS.test(q) ? 'be (voix passive)' : 'have (present perfect)'}, il faut le participe passé : ${ans}.` : 'Action terminée dans le passé : il faut le prétérit (past simple).';
+    const en = pp ? `After ${PASS.test(q) ? 'be (passive voice)' : 'have (present perfect)'}, use the past participle: ${ans}.` : 'A finished past action needs the past simple.';
+    return {c: 'vt', d: f[4] >= 3 ? 3 : 2, q, o, x: [`${fr} Verbe irrégulier : ${b} → ${f[1]} → ${f[2]} (${f[3]}).`, `${en} Irregular verb: ${b} → ${f[1]} → ${f[2]}.`]};
+  }
+
+  const P5T = {vt: gTense, cd: gCond, wf: gForm, wa: gAdv, pp: gPrep, pr: gPron, cp: gComp, sv: gSV, rl: gRel, cj: gConj, qt: gQuant, vc: gVoc, iv: gIrr};
+  const P5W = {vt: 3, cd: 1, wf: 3, wa: 1.5, pp: 2, pr: 1.5, cp: 1.5, sv: 1.2, rl: 1.2, cj: 2, qt: 1.2, vc: 3, iv: 1.5};
+  const P5CAT = {vt: 'vt', cd: 'cd', wf: 'wf', wa: 'wf', pp: 'pp', pr: 'pr', cp: 'cp', sv: 'sv', rl: 'rl', cj: 'cj', qt: 'qt', vc: 'vc', iv: 'vt'};
 
   /* ---------- Part 7 generated documents ---------- */
   const ITEMS = [['Printer paper (box of 10 reams)', 32], ['Black toner cartridge', 89], ['Ergonomic office chair', 245], ['LED desk lamp', 38], ['Whiteboard markers (pack of 12)', 14], ['Steel filing cabinet', 180], ['Wireless keyboard', 55], ['Conference speakerphone', 310], ['Paper shredder', 129], ['Adjustable laptop stand', 42], ['Label printer', 96], ['Coffee machine', 420]];

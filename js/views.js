@@ -113,7 +113,7 @@ VIEWS.practice = () => {
   <div class="grid">${tile('p5', 'var(--red)', t('desc_p5'))}${tile('p6', 'var(--red)', t('desc_p6'))}
     <div class="tile" style="--c:var(--red)"><h3>${PART_NAME('p7')}</h3><p class="small muted">${t('desc_p7')}</p><p class="small">${acc('p7')}</p><div class="row"><button class="btn sm" data-part="p7" data-k="1">${t('single')}</button><button class="btn sm ghost" data-part="p7" data-k="2">${t('multiple')}</button></div></div></div>
   <h3>${t('targetedGrammar')}</h3><p class="small muted">${t('targetedSub')}</p>
-  <div class="row">${gram.map(c => `<button class="btn sm ghost" data-cat="${c}">${esc(L(CATS[c].n))}${cs[c] ? ` · ${Math.round(cs[c].ok / cs[c].n * 100)}%` : ''}</button>`).join('')}</div>
+  <div class="row">${gram.map(c => `<button class="btn sm ghost" data-cat="${c}">${esc(L(CATS[c].n))}${cs[c] ? ` · ${Math.round(cs[c].ok / cs[c].n * 100)}%` : ''}</button>`).join('')}<a class="btn sm amber" href="#verbs">${t('vbTitle')} →</a></div>
   <h2 style="color:var(--blue);margin-top:28px">${t('listening')}</h2>
   ${TTS.ok ? '' : `<p class="explain ko">${t('noTTS')}</p>`}
   <div class="grid">${tile('l2', 'var(--blue)', t('desc_l2'))}${tile('l3', 'var(--blue)', t('desc_l3'))}${tile('l4', 'var(--blue)', t('desc_l4'))}
@@ -122,10 +122,11 @@ VIEWS.practice = () => {
   $('#dict').onclick = dictation;
 };
 function dictation(){
-  const pool = [...L2.map(x => x.q), ...L2.map(x => x.o[0]), ...L4.flatMap(x => sentences(x.t))].filter(s => s.split(' ').length >= 5 && s.split(' ').length <= 18);
+  const pool = [...L2.map(x => x.q), ...L2.map(x => x.o[0]), ...L4.flatMap(x => sentences(x.t))].filter(s => s.split(' ').length >= 5 && s.split(' ').length <= (prefDiff() < 1.5 ? 12 : 18));
   const fill = q => q.q.replace('___', q.o[0]);
-  const p5s = P5.map(fill).filter(x => x.split(' ').length <= 18);
-  const nextS = () => { const x = Math.random(); if (x < 0.35){ const u = GEN.units('p5', 1)[0]; return u ? fill(Q[u.id]) : pool[0]; } return x < 0.6 ? p5s[Math.floor(Math.random() * p5s.length)] : pool[Math.floor(Math.random() * pool.length)]; };
+  const pd = prefDiff(), maxW = pd < 1.5 ? 12 : 18;
+  const p5s = P5.filter(q => q.d <= pd + 0.6).map(fill).filter(x => x.split(' ').length <= maxW);
+  const nextS = () => { const x = Math.random(); if (x < 0.35){ const u = GEN.units('p5', 4).sort((a, b) => Math.abs(a.d - pd) - Math.abs(b.d - pd))[0]; return u ? fill(Q[u.id]) : pool[0]; } return x < 0.6 ? p5s[Math.floor(Math.random() * p5s.length)] : pool[Math.floor(Math.random() * pool.length)]; };
   let cur = nextS(), n = 0, sum = 0;
   const draw = () => {
     appEl.innerHTML = `<div class="qhead"><b>${t('dictation')}</b><span class="small muted">${n ? t('dictAvg', {p: Math.round(sum / n * 100), n}) : ''}</span><a class="btn sm ghost" href="#practice">${t('quit')}</a></div>
@@ -148,24 +149,27 @@ VIEWS.cards = () => {
   const due = dueCards().length, nl = Math.max(0, newLimit() - newToday());
   const mastered = id => Object.entries(S.cards).filter(([k, c]) => WORDS[k] && WORDS[k].deck === id && c.b >= 4).length;
   const total = id => Object.values(WORDS).filter(w => w.deck === id).length;
-  appEl.innerHTML = `<section class="band"><h1>${t('flashcards')}</h1><p class="muted">${t('cardsSub')}</p>
+  appEl.innerHTML = `<section class="band"><h1>${t('flashcards')}</h1><p class="muted">${t('cardsSub')}</p><p class="small muted">${t('wordLevelNote')}</p>
     <div class="stats"><div class="stat"><b>${due}</b><span>${t('dueToday')}</span></div><div class="stat"><b>${nl}</b><span>${t('newToday')}</span></div><div class="stat"><b>${Object.values(S.cards).filter(c => c.b >= 4).length}</b><span>${t('mastered')}</span></div></div>
     <div class="row" style="margin-top:16px"><button class="btn amber" id="daily">${t('dailySession')}</button>
+      <label class="small">${t('wordLevel')} <select id="wlv" style="width:auto;min-height:38px"><option value="auto">${t('wordAuto', {lv: t('lvl' + wordAuto())})}</option>${[0, 1, 2, 3].map(l => `<option value="${l}" ${String(S.settings.wordLevel) === String(l) ? 'selected' : ''}>${t('lvl' + l)}</option>`).join('')}</select></label>
       <label class="small">${t('direction')} <select id="dir" style="width:auto;min-height:38px">${['en-fr', 'fr-en', 'mix'].map(v => `<option value="${v}" ${S.settings.dir === v ? 'selected' : ''}>${t('dir_' + v)}</option>`).join('')}</select></label></div></section>
+  <section class="band" style="--c:var(--amber)"><h2>${t('vbTitle')}</h2><p>${t('vbTile')}</p><div class="row"><a class="btn amber" href="#verbs">${t('vbTitle')} →</a><span class="chip">${irrDue().length} · ${t('dueToday')}</span></div></section>
   <h2>${t('decks')}</h2>
-  <div class="grid">${allDecks.map(dk => { const m = mastered(dk.id), n = total(dk.id); return `<div class="tile" style="--c:var(--amber)"><h3>${esc(L(dk.n))}</h3>${meter(t('mastered'), n ? m / n : 0, 'var(--amber)', `${m}/${n}`)}<div class="row"><button class="btn sm" data-deck="${dk.id}">${t('study')}</button><button class="btn sm ghost" data-list="${dk.id}">${t('list')}</button></div></div>`; }).join('')}</div>
+  <div class="grid">${allDecks.map(dk => { const m = mastered(dk.id), n = total(dk.id); return `<div class="tile" style="--c:var(--amber)"><h3>${esc(L(dk.n))}</h3>${dk.w.length && dk.id !== 'my' ? `<span class="small muted">${[...new Set(dk.w.map(w => w[4] ?? 1))].sort().map(l => t('lvl' + l)).join(' · ')}</span>` : ''}${meter(t('mastered'), n ? m / n : 0, 'var(--amber)', `${m}/${n}`)}<div class="row"><button class="btn sm" data-deck="${dk.id}">${t('study')}</button><button class="btn sm ghost" data-list="${dk.id}">${t('list')}</button></div></div>`; }).join('')}</div>
   <h2 style="margin-top:26px">${t('addCard')}</h2>
   <form id="add" class="grid" style="align-items:end"><div><label class="f" for="aen">${t('english')}</label><input type="text" id="aen" required></div><div><label class="f" for="afr">${t('french')}</label><input type="text" id="afr" required></div><div><label class="f" for="aex">${t('example')}</label><input type="text" id="aex"></div><div><button class="btn" type="submit">${t('add')}</button></div></form>
   <div id="lst"></div>`;
   $('#daily').onclick = () => startCards(null);
   $('#dir').onchange = e => { S.settings.dir = e.target.value; save(); };
+  $('#wlv').onchange = e => { S.settings.wordLevel = e.target.value; save(); VIEWS.cards(); };
   $('#add').onsubmit = e => { e.preventDefault(); S.custom.push({en: $('#aen').value.trim(), fr: $('#afr').value.trim(), ex: $('#aex').value.trim()}); save(); toast(t('added')); VIEWS.cards(); };
 };
 function deckList(id){
   syncCustom();
   const ws = Object.values(WORDS).filter(w => w.deck === id);
-  $('#lst').innerHTML = `<h2>${t('list')}</h2><input type="text" id="flt" placeholder="${t('search')}" style="max-width:320px"><table class="stack"><thead><tr><th>${t('english')}</th><th>${t('french')}</th><th>${t('example')}</th><th>${t('status')}</th></tr></thead><tbody id="tb"></tbody></table>`;
-  const fill = q => $('#tb').innerHTML = ws.filter(w => !q || (w.en + w.fr).toLowerCase().includes(q)).map(w => { const c = S.cards[w.id]; return `<tr><td><b>${esc(w.en)}</b></td><td>${esc(w.fr)}</td><td class="small muted">${esc(w.ex)}</td><td>${c ? t('box', {b: c.b}) : '—'}</td></tr>`; }).join('');
+  $('#lst').innerHTML = `<h2>${t('list')}</h2><input type="text" id="flt" placeholder="${t('search')}" style="max-width:320px"><table class="stack"><thead><tr><th>${t('english')}</th><th>${t('french')}</th><th>${t('example')}</th><th>${t('lvl1').replace(/.*/, S.lang === 'en' ? 'Level' : 'Niveau')}</th><th>${t('status')}</th></tr></thead><tbody id="tb"></tbody></table>`;
+  const fill = q => $('#tb').innerHTML = ws.filter(w => !q || (w.en + w.fr).toLowerCase().includes(q)).map(w => { const c = S.cards[w.id]; return `<tr><td><b>${esc(w.en)}</b></td><td>${esc(w.fr)}</td><td class="small muted">${esc(w.ex)}</td><td>${t('lvl' + wlvl(w))}</td><td>${c ? t('box', {b: c.b}) : '—'}</td></tr>`; }).join('');
   fill(''); $('#flt').oninput = e => fill(e.target.value.toLowerCase());
   $('#lst').scrollIntoView({behavior: 'smooth'});
 }

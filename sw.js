@@ -1,10 +1,11 @@
 /* Offline cache: the whole app works without a connection once opened. Bump VERSION on each update. */
-const VERSION = 'toeic-coach-v3';
+const VERSION = 'toeic-coach-v4';
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png',
   "js/core.js",
   "js/data/categories.js",
   "js/data/guide.js",
+  "js/data/irregular.js",
   "js/data/listening.js",
   "js/data/listening2.js",
   "js/data/part5.js",
@@ -15,6 +16,7 @@ const FILES = [
   "js/data/part7b.js",
   "js/data/productive.js",
   "js/data/vocab.js",
+  "js/data/vocab0.js",
   "js/data/vocab2.js",
   "js/gen.js",
   "js/i18n.js",
@@ -22,6 +24,7 @@ const FILES = [
   "js/omr.js",
   "js/session.js",
   "js/views.js",
+  "js/verbs.js",
 ];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

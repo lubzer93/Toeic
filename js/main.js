@@ -12,9 +12,10 @@ function route(){
   if (R && (R.mode !== 'exam' || R.review || R.result)){ clearInterval(timerId); R = null; }
   else if (R) clearInterval(timerId);  // an unfinished exam stays resumable from the Tests page
   FC = null;
-  const h = location.hash.slice(1), r = ROUTES.includes(h) ? h : 'home';
+  const h = location.hash.slice(1), r = ROUTES.includes(h) || h === 'verbs' ? h : 'home';
+  if (typeof VB !== 'undefined') VB = null;
   if (!S.onboarded){ renderNav(''); renderOnboarding(); return; }
-  renderNav(r);
+  renderNav(r === 'verbs' ? 'cards' : r);
   VIEWS[r]();
 }
 window.addEventListener('hashchange', route);

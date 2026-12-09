@@ -369,12 +369,25 @@ function reviewSheet(test, pos, flags, box, preview){
 /* ---------- flashcards ---------- */
 const INTERVALS = [0, 1, 2, 4, 7, 15, 30, 60];
 const dueCards = (decks) => Object.entries(S.cards).filter(([id, c]) => WORDS[id] && c.due <= today() && (!decks || decks.includes(WORDS[id].deck))).map(([id]) => id);
-function newCards(decks, n){
-  const wl = LEVELS[S.profile.level].wl;
-  return Object.values(WORDS).filter(w => !S.cards[w.id] && (!decks || decks.includes(w.deck)))
-    .map(w => ({id: w.id, s: (w.lvl <= wl ? 2 : 0) - Math.abs(w.lvl - wl) * 0.5 + Math.random()})).sort((a, b) => b.s - a.s).slice(0, n).map(x => x.id);
+/* word levels: 0 basics, 1 essential, 2 intermediate, 3 advanced */
+const WLV = {a2: 0, b1: 1, b2: 2, c1: 3, c2: 3};
+const cardAcc = () => { const h = (S.cardLog || []).slice(-30); return h.length >= 20 ? h.reduce((a, b) => a + b, 0) / h.length : null; };
+function wordAuto(){
+  let w = WLV[S.profile.level] ?? 1; const a = cardAcc();
+  if (a !== null){ if (a < 0.6) w--; else if (a > 0.9 && S.cardLog.length >= 30) w++; }
+  return clamp(w, 0, 3);
 }
-const newLimit = () => Math.round(({15: 6, 30: 10, 45: 14, 60: 18}[S.profile.minutes] || 10) * LEVELS[S.profile.level].newCards);
+const wordTarget = () => S.settings.wordLevel === 'auto' || S.settings.wordLevel == null ? wordAuto() : +S.settings.wordLevel;
+const wlvl = w => w.lvl ?? 1;
+function newCards(decks, n){
+  const tg = wordTarget();
+  const cand = Object.values(WORDS).filter(w => !S.cards[w.id] && (!decks || decks.includes(w.deck)));
+  /* daily session: only words around the learner's level; a chosen deck: everything, easiest suitable words first */
+  const near = decks ? cand : cand.filter(w => Math.abs(wlvl(w) - tg) <= 1);
+  return (near.length ? near : cand).map(w => ({id: w.id, s: -Math.abs(wlvl(w) - tg) * 2 + (wlvl(w) < tg ? 0.5 : 0) + Math.random()}))
+    .sort((a, b) => b.s - a.s).slice(0, n).map(x => x.id);
+}
+const newLimit = () => { const a = cardAcc(); return Math.round(({15: 6, 30: 10, 45: 14, 60: 18}[S.profile.minutes] || 10) * LEVELS[S.profile.level].newCards * (a !== null && a < 0.6 ? 0.6 : 1)); };
 function newToday(){ return Object.values(S.cards).filter(c => c.first === today()).length; }
 function startCards(decks){
   stopSpeech(); R = null;
@@ -403,7 +416,7 @@ function renderCard(){
   FC.flipped = false;
   appEl.innerHTML = `<div class="qhead"><b>${t('flashcards')}</b><div class="progress"><b style="width:${FC.idx / FC.queue.length * 100}%"></b></div><span class="small muted n">${FC.idx + 1}/${FC.queue.length}</span><button class="btn sm ghost" id="fcq">${t('quit')}</button></div>
   <div class="fc-wrap">
-    <div class="row small muted"><span class="chip ${c ? '' : 'amber'}">${c ? t('box', {b: c.b}) : t('newCard')}</span><span>${esc(L((DECKS.find(d => d.id === w.deck) || {n: [t('myCards'), t('myCards')]}).n))}</span></div>
+    <div class="row small muted"><span class="chip ${c ? '' : 'amber'}">${c ? t('box', {b: c.b}) : t('newCard')}</span><span class="chip">${t('lvl' + wlvl(w))}</span><span>${esc(L((DECKS.find(d => d.id === w.deck) || {n: [t('myCards'), t('myCards')]}).n))}</span></div>
     <div class="fc-stage"><div class="fc-under"></div><div class="fc" id="fc" tabindex="0" aria-label="${t('flipHint')}">
       <span class="stamp yes">${t('know')}</span><span class="stamp no">${t('dontKnow')}</span>
       <div class="fc-in"><div class="fc-face">${cardFace(w, true)}<span class="small muted">${t('tapFlip')}</span></div><div class="fc-face fc-back">${cardFace(w, false)}</div></div>
@@ -438,6 +451,7 @@ function answerCard(ok){
   FC.busy = true;
   const id = FC.queue[FC.idx], el = $('#fc');
   const c = S.cards[id] || (S.cards[id] = {b: 0, n: 0, ok: 0, first: today()});
+  if (c.n > 0 && c.first !== today()){ (S.cardLog = S.cardLog || []).push(ok ? 1 : 0); if (S.cardLog.length > 60) S.cardLog.shift(); }
   c.n++;
   if (ok){ c.ok++; c.b = Math.min(7, c.b + 1); c.due = addDays(today(), INTERVALS[c.b]); FC.ok++; }
   else { c.b = 1; c.due = today(); FC.ko++; if (!FC.seen.has(id)){ FC.queue.push(id); FC.seen.add(id); } }
