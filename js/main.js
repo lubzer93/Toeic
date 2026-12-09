@@ -8,7 +8,7 @@ function renderNav(cur){
   const a = $('#nav a[aria-current]'); if (a) a.scrollIntoView({block: 'nearest', inline: 'nearest'});
 }
 function route(){
-  stopSpeech(); clearInterval(wTimer);
+  stopSpeech(); clearInterval(wTimer); document.querySelectorAll('.modal').forEach(m => m.remove());
   if (R && (R.mode !== 'exam' || R.review || R.result)){ clearInterval(timerId); R = null; }
   else if (R) clearInterval(timerId);  // an unfinished exam stays resumable from the Tests page
   FC = null;

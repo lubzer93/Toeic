@@ -35,6 +35,7 @@ function load(){
       S.settings = Object.assign(d.settings, o.settings || {});
     }
   } catch (e){ S = DEF(); }
+  if (typeof GEN !== 'undefined'){ GEN.restore(); GEN.prune(); }
 }
 function save(){ S.updated = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e){} }
 
@@ -79,7 +80,7 @@ L4.forEach((s, i) => {
   const qids = s.q.map((qq, j) => { const id = sid + '-' + j; Q[id] = {id, part: 'l4', c: 'l34', d: 2, q: qq.q, o: qq.o, x: qq.x, set: sid}; return id; });
   SETS[sid] = {id: sid, part: 'l4', h: s.h, t: s.t, qids}; UNITS.l4.push({id: sid, part: 'l4', qids, d: 2, set: sid});
 });
-const unitOf = qid => { const q = Q[qid]; return q.set ? UNITS[q.part].find(u => u.set === q.set) : UNITS[q.part].find(u => u.id === qid); };
+const unitOf = qid => { const q = Q[qid]; if (q.gen) return GEN.unit(GEN.uidOfQ(qid)); return q.set ? UNITS[q.part].find(u => u.set === q.set) : UNITS[q.part].find(u => u.id === qid); };
 const isListening = part => part[0] === 'l';
 /* display order of options: seeded per question, stable everywhere (screen, print, photo grading) */
 function order(q){
@@ -176,7 +177,14 @@ function pick(part, n, opt = {}){
     if (opt.k && SETS[u.set] && (opt.k === 1 ? SETS[u.set].k !== 1 : SETS[u.set].k === 1)) s -= 100;
     return {u, s};
   });
-  return scored.sort((a, b) => b.s - a.s).slice(0, n).filter(x => x.s > -50).map(x => x.u);
+  const hand = scored.sort((a, b) => b.s - a.s).filter(x => x.s > -50).map(x => x.u);
+  if (!GEN.has(part) || (opt.k && opt.k !== 1)) return hand.slice(0, n);
+  /* mix in freshly generated items (never seen before), closest to the learner's level */
+  const share = {p5: 0.4, p7: 0.34, l2: 0.5}[part];
+  const handSel = hand.slice(0, n - Math.round(n * share)), g = n - handSel.length;
+  const cand = GEN.units(part, g * 3, opt).map(u => ({u, s: Math.abs(u.d - pd) + Math.random() * 0.8})).sort((a, b) => a.s - b.s).map(x => x.u);
+  cand.slice(g).forEach(GEN.drop);
+  return shuffle([...handSel, ...cand.slice(0, g)]);
 }
 function pickFresh(list, n){ // for tests: unseen first, then random
   return list.map(u => ({u, s: (u.qids.some(id => S.qs[id]) ? 0 : 1) + Math.random() * 0.9})).sort((a, b) => b.s - a.s).slice(0, n).map(x => x.u);

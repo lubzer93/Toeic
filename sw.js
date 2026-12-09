@@ -1,16 +1,22 @@
 /* Offline cache: the whole app works without a connection once opened. Bump VERSION on each update. */
-const VERSION = 'toeic-coach-v2';
+const VERSION = 'toeic-coach-v3';
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png',
   "js/core.js",
   "js/data/categories.js",
   "js/data/guide.js",
   "js/data/listening.js",
+  "js/data/listening2.js",
   "js/data/part5.js",
+  "js/data/part5b.js",
   "js/data/part6.js",
+  "js/data/part6b.js",
   "js/data/part7.js",
+  "js/data/part7b.js",
   "js/data/productive.js",
   "js/data/vocab.js",
+  "js/data/vocab2.js",
+  "js/gen.js",
   "js/i18n.js",
   "js/main.js",
   "js/omr.js",

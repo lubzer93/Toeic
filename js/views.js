@@ -107,7 +107,8 @@ VIEWS.practice = () => {
   const tile = (p, color, desc) => `<div class="tile" style="--c:${color}"><h3>${PART_NAME(p)}</h3><p class="small muted">${desc}</p><p class="small">${acc(p)}</p><button class="btn sm" data-part="${p}">${t('start')}</button></div>`;
   const gram = ['wf', 'vt', 'vf', 'pv', 'sv', 'pr', 'pp', 'cj', 'rl', 'cp', 'qt', 'cd', 'vc', 'cl'];
   const cs = catStats();
-  appEl.innerHTML = `<h1>${t('practice')}</h1><p class="muted">${t('practiceSub')}</p>
+  const bank = Object.keys(Q).filter(id => !Q[id].gen).length;
+  appEl.innerHTML = `<h1>${t('practice')}</h1><p class="muted">${t('practiceSub')}</p><p class="small"><span class="chip green">${t('bankInfo', {n: bank, w: Object.keys(WORDS).length})}</span></p>
   <h2 style="color:var(--red)">${t('reading')}</h2>
   <div class="grid">${tile('p5', 'var(--red)', t('desc_p5'))}${tile('p6', 'var(--red)', t('desc_p6'))}
     <div class="tile" style="--c:var(--red)"><h3>${PART_NAME('p7')}</h3><p class="small muted">${t('desc_p7')}</p><p class="small">${acc('p7')}</p><div class="row"><button class="btn sm" data-part="p7" data-k="1">${t('single')}</button><button class="btn sm ghost" data-part="p7" data-k="2">${t('multiple')}</button></div></div></div>
@@ -122,7 +123,10 @@ VIEWS.practice = () => {
 };
 function dictation(){
   const pool = [...L2.map(x => x.q), ...L2.map(x => x.o[0]), ...L4.flatMap(x => sentences(x.t))].filter(s => s.split(' ').length >= 5 && s.split(' ').length <= 18);
-  let cur = pool[Math.floor(Math.random() * pool.length)], n = 0, sum = 0;
+  const fill = q => q.q.replace('___', q.o[0]);
+  const p5s = P5.map(fill).filter(x => x.split(' ').length <= 18);
+  const nextS = () => { const x = Math.random(); if (x < 0.35){ const u = GEN.units('p5', 1)[0]; return u ? fill(Q[u.id]) : pool[0]; } return x < 0.6 ? p5s[Math.floor(Math.random() * p5s.length)] : pool[Math.floor(Math.random() * pool.length)]; };
+  let cur = nextS(), n = 0, sum = 0;
   const draw = () => {
     appEl.innerHTML = `<div class="qhead"><b>${t('dictation')}</b><span class="small muted">${n ? t('dictAvg', {p: Math.round(sum / n * 100), n}) : ''}</span><a class="btn sm ghost" href="#practice">${t('quit')}</a></div>
     <div class="prose"><div class="audio" id="audio"><button class="btn blue" id="pl">▶ ${t('play')}</button><button class="btn sm ghost" id="slow">🐢 ${t('slow')}</button><span class="wave"><i></i><i></i><i></i><i></i><i></i></span></div>
@@ -132,7 +136,7 @@ function dictation(){
     $('#pl').onclick = () => play(S.settings.rate);
     $('#slow').onclick = () => play(0.7);
     $('#chk').onclick = () => { const d = wordDiff(cur, $('#dt').value); n++; sum += d.score; bump('listen'); save(); $('#res').innerHTML = `<p style="margin-top:14px"><b>${Math.round(d.score * 100)}%</b></p><p class="diff">${d.html}</p>`; };
-    $('#nx').onclick = () => { cur = pool[Math.floor(Math.random() * pool.length)]; draw(); };
+    $('#nx').onclick = () => { cur = nextS(); draw(); };
   };
   draw();
 }
@@ -176,11 +180,14 @@ VIEWS.tests = () => {
   appEl.innerHTML = `<h1>${t('mockTests')}</h1><p class="muted">${t('testsSub')}</p>
   ${resume ? `<div class="explain"><b>${t('inProgress')}</b> ${esc(R.title)} <button class="btn sm" id="res">${t('resume')}</button></div>` : ''}
   <section class="band" style="margin-top:16px"><h2>${t('fullReading')}</h2><p>${t('fullReadingSub')}</p><div class="row"><button class="btn red" id="full">${t('startOnline')}</button><button class="btn ghost" id="fullp">${t('paperVersion')}</button></div></section>
+  <section class="band"><h2>${t('randomTitle')}</h2><p>${t('randomSub')}</p><div class="row"><button class="btn red" data-rand="reading">${t('randomR')}</button><button class="btn blue" data-rand="listening">${t('randomL')}</button><button class="btn ghost" data-randp="reading">${t('randomR')} · ${t('paperVersion')}</button></div></section>
   <h2>${t('readingMinis')}</h2><p class="small muted">${t('readingMinisSub')}</p><div class="grid">${MINI.filter(x => x.kind === 'reading').map(tile).join('')}</div>
   <h2 style="margin-top:26px">${t('listeningMinis')}</h2><p class="small muted">${t('listeningMinisSub')}</p><div class="grid">${MINI.filter(x => x.kind === 'listening').map(tile).join('')}</div>
   <div class="row" style="margin-top:20px"><button class="btn ghost" data-placement>${t('placement')}</button><a class="btn ghost" href="#scan">📷 ${t('gradePhoto')}</a></div>
   <h2 style="margin-top:26px">${t('history')}</h2>
   ${S.tests.length ? `<div class="scroll"><table><thead><tr><th>${t('date')}</th><th>${t('test')}</th><th class="n">${t('score')}</th><th class="n">${t('reading')}</th><th class="n">${t('listening')}</th></tr></thead><tbody>${S.tests.slice().reverse().map(x => `<tr><td class="n" style="text-align:left">${esc(x.date)}</td><td>${esc(x.title)}${x.source === 'paper' ? ' 📄' : ''}</td><td class="n">${x.ok}/${x.n}</td><td class="n">${x.r ?? '—'}</td><td class="n">${x.l ?? '—'}</td></tr>`).join('')}</tbody></table></div>` : `<p class="empty">${t('noTestYet')}</p>`}`;
+  document.querySelectorAll('[data-rand]').forEach(b => b.onclick = () => startTest(randomTest(b.dataset.rand)));
+  document.querySelectorAll('[data-randp]').forEach(b => b.onclick = () => printTest(randomTest(b.dataset.randp)));
   $('#full').onclick = () => startTest(fullReading());
   $('#fullp').onclick = () => printTest(fullReading());
   if (resume) $('#res').onclick = () => { renderSession(); if (R.end) timerId = setInterval(tick, 1000); };
@@ -192,7 +199,7 @@ VIEWS.scan = async () => {
   appEl.innerHTML = `<h1>${t('photoTools')}</h1><p class="muted">${t('photoSub')}</p>
   <section class="band"><h2>${t('gradeSheet')}</h2><p class="small">${t('gradeSheetSub')}</p>
     <label class="f" for="tsel">${t('whichTest')}</label>
-    <select id="tsel">${MINI.map(m => `<option value="${m.id}">${esc(testTitle(m))} (${m.n} q.)</option>`).join('')}${papers.map(([id, p]) => `<option value="${id}">${t('fullReading')} — ${esc(p.date)} (${id})</option>`).join('')}</select>
+    <select id="tsel">${MINI.map(m => `<option value="${m.id}">${esc(testTitle(m))} (${m.n} q.)</option>`).join('')}${papers.map(([id, p]) => `<option value="${id}">${esc(testTitle(findTest(id) || {kind: p.kind, full: true}))} — ${esc(p.date)}</option>`).join('')}</select>
     <label class="f" for="sheet">${t('sheetPhoto')}</label><input type="file" id="sheet" accept="image/*" capture="environment">
     <p class="small muted">${t('noPrinter')} <button class="btn sm ghost" id="man">${t('manualEntry')}</button></p>
     <div id="omr" style="margin-top:14px"></div></section>`;

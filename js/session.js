@@ -6,39 +6,65 @@ const PART_NAME = p => t('part_' + p);
 
 /* ---------- mock test catalogue ---------- */
 const MINI = (() => {
-  const r = rng(20261208), p5 = shuffle(UNITS.p5, r);
-  const singles = UNITS.p7.filter(u => SETS[u.set].k === 1), multis = UNITS.p7.filter(u => SETS[u.set].k > 1);
+  /* tests 1-8 (Reading) and 1-4 (Listening) keep their original content: built only from the first content bank */
+  const base = {p5: 160, p6: 16, p7: 28, l3: 10, l4: 10};
+  const r = rng(20261208), p5 = shuffle(UNITS.p5.slice(0, base.p5), r), p7o = UNITS.p7.slice(0, base.p7);
+  const singles = p7o.filter(u => SETS[u.set].k === 1), multis = p7o.filter(u => SETS[u.set].k > 1);
   const out = [];
   for (let k = 0; k < 8; k++){
     const units = [...p5.slice(k * 15, k * 15 + 15), UNITS.p6[2 * k], UNITS.p6[2 * k + 1], ...singles.filter((_, i) => i % 8 === k), multis[k]].filter(Boolean);
     const n = units.reduce((a, u) => a + u.qids.length, 0);
     out.push({id: 'r' + (k + 1), kind: 'reading', units, n, time: Math.round(n * 0.75) * 60});
   }
+  /* tests 9-12: new hand-written content + fixed generated items (same seeds, so the test never changes) */
+  const p5n = shuffle(UNITS.p5.slice(base.p5), rng(20261209)), p6n = UNITS.p6.slice(base.p6), p7n = UNITS.p7.slice(base.p7);
+  const sn = p7n.filter(u => SETS[u.set].k === 1), mn = p7n.filter(u => SETS[u.set].k > 1);
+  for (let k = 0; k < 4; k++){
+    const gen5 = [0, 1, 2].map(j => GEN.unit('p5g_' + GEN.types[(k * 3 + j) % GEN.types.length] + '_' + (7000 + k * 10 + j)));
+    const gen7 = [GEN.unit('p7g_' + ['inv', 'sch', 'job', 'not'][k] + '_' + (9100 + k))];
+    const units = [...p5n.slice(k * 15, k * 15 + 15), ...gen5, ...p6n.slice(k * 3, k * 3 + 3), ...sn.filter((_, i) => i % 4 === k), ...gen7, ...mn.slice(k * 2, k * 2 + 2)].filter(Boolean);
+    const n = units.reduce((a, u) => a + u.qids.length, 0);
+    out.push({id: 'r' + (k + 9), kind: 'reading', units, n, time: Math.round(n * 0.75) * 60});
+  }
   for (let k = 0; k < 4; k++){
     const units = [...UNITS.l2.slice(k * 9, k * 9 + 9), UNITS.l3[2 * k], UNITS.l3[2 * k + 1], UNITS.l4[2 * k], UNITS.l4[2 * k + 1]].filter(Boolean);
     out.push({id: 'l' + (k + 1), kind: 'listening', units, n: units.reduce((a, u) => a + u.qids.length, 0), time: 0});
   }
+  for (let k = 0; k < 4; k++){
+    const l2 = Array.from({length: 9}, (_, j) => GEN.unit('l2g_' + ((k * 9 + j) % L2X.length) + '_' + (5000 + k * 20 + j)));
+    const l3 = [0, 1, 2].map(j => UNITS.l3[base.l3 + k * 3 + j]), l4 = [0, 1, 2].map(j => UNITS.l4[base.l4 + k * 3 + j]);
+    const units = [...l2, ...l3, ...l4].filter(Boolean);
+    out.push({id: 'l' + (k + 5), kind: 'listening', units, n: units.reduce((a, u) => a + u.qids.length, 0), time: 0});
+  }
   return out;
 })();
 function fullReading(){
-  const singles = pickFresh(UNITS.p7.filter(u => SETS[u.set].k === 1), 20);
+  const singles = shuffle([...pickFresh(UNITS.p7.filter(u => SETS[u.set].k === 1), 18), ...GEN.units('p7', 3)]);
   const p7 = [], dbl = pickFresh(UNITS.p7.filter(u => SETS[u.set].k === 2), 2), tri = pickFresh(UNITS.p7.filter(u => SETS[u.set].k === 3), 3);
   let n = 0; for (const u of singles){ if (n >= 29) break; p7.push(u); n += u.qids.length; }
-  const units = [...pickFresh(UNITS.p5, 30), ...pickFresh(UNITS.p6, 4), ...p7, ...dbl, ...tri];
+  const units = [...shuffle([...pickFresh(UNITS.p5, 20), ...GEN.units('p5', 10)]), ...pickFresh(UNITS.p6, 4), ...p7, ...dbl, ...tri];
   const total = units.reduce((a, u) => a + u.qids.length, 0);
   return {id: 'full-' + Date.now().toString(36), kind: 'reading', full: true, units, n: total, time: 75 * 60};
+}
+function randomTest(kind){
+  let units;
+  if (kind === 'listening') units = [...shuffle([...pickFresh(UNITS.l2, 4), ...GEN.units('l2', 6)]), ...pickFresh(UNITS.l3, 3), ...pickFresh(UNITS.l4, 2)];
+  else units = [...shuffle([...pickFresh(UNITS.p5, 8), ...GEN.units('p5', 9)]), ...pickFresh(UNITS.p6, 2), ...shuffle([...pickFresh(UNITS.p7.filter(u => SETS[u.set].k === 1), 2), ...GEN.units('p7', 1)]), ...pickFresh(UNITS.p7.filter(u => SETS[u.set].k > 1), 1)];
+  const n = units.reduce((a, u) => a + u.qids.length, 0);
+  return {id: 'rx' + (kind === 'listening' ? 'l' : 'r') + Date.now().toString(36), kind, rand: true, units, n, time: kind === 'listening' ? 0 : Math.round(n * 0.75) * 60};
 }
 function placementTest(){
   const by = d => shuffle(UNITS.p5.filter(u => u.d === d)).slice(0, d === 3 ? 6 : 7);
   const units = [...by(1), ...by(2), ...by(3), pickFresh(UNITS.p7.filter(u => SETS[u.set].k === 1), 1)[0]];
   return {id: 'placement', kind: 'placement', units, n: units.reduce((a, u) => a + u.qids.length, 0), time: 0};
 }
-const testTitle = tst => tst.kind === 'placement' ? t('placement') : tst.full ? t('fullReading') : tst.kind === 'listening' ? t('miniL', {n: tst.id.slice(1)}) : t('miniR', {n: tst.id.slice(1)});
+const testTitle = tst => tst.kind === 'placement' ? t('placement') : tst.rand ? t(tst.kind === 'listening' ? 'randomL' : 'randomR') : tst.full ? t('fullReading') : tst.kind === 'listening' ? t('miniL', {n: tst.id.slice(1)}) : t('miniR', {n: tst.id.slice(1)});
 function findTest(id){
   const m = MINI.find(x => x.id === id); if (m) return m;
   const p = S.paper[id]; if (!p) return null;
-  const units = p.units.map(uid => [...UNITS.p5, ...UNITS.p6, ...UNITS.p7, ...UNITS.l2, ...UNITS.l3, ...UNITS.l4].find(u => u.id === uid)).filter(Boolean);
-  return {id, kind: p.kind, full: true, units, n: units.reduce((a, u) => a + u.qids.length, 0), time: 75 * 60};
+  const units = p.units.map(uid => GEN.unit(uid) || [...UNITS.p5, ...UNITS.p6, ...UNITS.p7, ...UNITS.l2, ...UNITS.l3, ...UNITS.l4].find(u => u.id === uid)).filter(Boolean);
+  const rand = id.startsWith('rx'), n = units.reduce((a, u) => a + u.qids.length, 0);
+  return {id, kind: p.kind, full: !rand, rand, units, n, time: rand ? Math.round(n * 0.75) * 60 : 75 * 60};
 }
 
 /* ---------- runner ---------- */
