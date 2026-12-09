@@ -1,5 +1,5 @@
 /* Offline cache: the whole app works without a connection once opened. Bump VERSION on each update. */
-const VERSION = 'toeic-coach-v4';
+const VERSION = 'toeic-coach-v5';
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png',
   "js/core.js",

@@ -40,6 +40,7 @@ function gradeVerb(ok){
   if (ok){ c.ok++; c.b = Math.min(7, c.b + 1); c.due = addDays(today(), INTERVALS[c.b]); VB.ok++; }
   else { c.b = 1; c.due = today(); VB.ko++; if (!VB.seen.has(id)){ VB.queue.push(id); VB.seen.add(id); } }
   S.xp += ok ? 3 : 1; bump('cards'); save();
+  VB.graded = true; saveRun();
 }
 function verbAnswerHTML(v, ok){
   return `<div class="explain ${ok ? '' : 'ko'}"><b>${ok ? t('correct') : t('vbAnswer')}</b>
@@ -52,14 +53,16 @@ function renderVerb(){
   if (VB.idx >= VB.queue.length){
     appEl.innerHTML = `<div class="band"><h1>${t('vbDone')}</h1><div class="stats"><div class="stat"><b style="color:var(--green)">${VB.ok}</b><span>${t('known')}</span></div><div class="stat"><b style="color:var(--red)">${VB.ko}</b><span>${t('toRelearn')}</span></div></div></div>
       <div class="row"><button class="btn amber" id="vmore">${t('vbMore')}</button><a class="btn ghost" href="#verbs">${t('vbTitle')}</a><a class="btn ghost" href="#home">${t('home')}</a></div>`;
-    const m = VB.mode; $('#vmore').onclick = () => startVerbs(m, true); VB = null; return;
+    const m = VB.mode; $('#vmore').onclick = () => startVerbs(m, true); VB = null; putRun('cur', null); return;
   }
+  VB.graded = false;
   const v = IRV_BY[VB.queue[VB.idx]], c = S.irr[v.id];
   const head = `<div class="qhead"><b>${t('vbTitle')}</b><div class="progress"><b style="width:${VB.idx / VB.queue.length * 100}%"></b></div><span class="small muted n">${VB.idx + 1}/${VB.queue.length}</span><button class="btn sm ghost" id="vq">${t('quit')}</button></div>
-    <div class="row small muted" style="margin-top:10px"><span class="chip ${c ? '' : 'amber'}">${c ? t('box', {b: c.b}) : t('newCard')}</span><span class="chip">${t('lvl' + v.lvl)}</span></div>`;
+    <div class="row small muted" style="margin-top:10px"><span class="chip ${c ? '' : 'amber'}">${c ? t('box', {b: c.b}) : t('newCard')}</span><span class="chip">${t('lvl' + v.lvl)}</span></div>
+    ${howTo(VB.mode === 'type' ? 'vbType' : 'vbMcq', 'var(--amber)')}`;
   const next = () => { VB.idx++; renderVerb(); };
   if (VB.mode === 'type'){
-    appEl.innerHTML = `${head}<div class="band" style="margin-top:14px;max-width:640px">
+    appEl.innerHTML = `${head}<div class="band" style="max-width:680px">
       <div style="font-size:30px;font-weight:800">to ${esc(v.b)}</div><p class="muted" style="margin-top:4px">${esc(v.fr)}</p>
       <form id="vf" class="grid" style="grid-template-columns:1fr 1fr;align-items:end;margin-top:12px" autocomplete="off">
         <div><label class="f" for="vp">${t('vbPast')}</label><input type="text" id="vp" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
@@ -86,7 +89,7 @@ function renderVerb(){
     const askPP = hashStr(v.id + VB.idx + today()) % 2 === 1, ans = vFirst(askPP ? v.pp : v.p), other = vFirst(askPP ? v.p : v.pp);
     const wrong = [other, v.b, regEdV(v.b), /e$/.test(v.b) ? v.b + 'n' : v.b + 'en', v.b + 'ing'].filter((x, i, a) => x !== ans && !(askPP ? v.pp : v.p).split('/').includes(x) && a.indexOf(x) === i);
     const opts = shuffle([ans, ...wrong.slice(0, 3)]);
-    appEl.innerHTML = `${head}<div class="band" style="margin-top:14px;max-width:640px">
+    appEl.innerHTML = `${head}<div class="band" style="max-width:680px">
       <div style="font-size:30px;font-weight:800">to ${esc(v.b)}</div><p class="muted" style="margin-top:4px">${esc(v.fr)}</p>
       <p style="font-weight:700;margin-top:12px">${askPP ? t('vbAskPP') : t('vbAskPast')}</p>
       <div id="vopts">${opts.map((o, i) => `<button class="opt" data-o="${esc(o)}"><span class="l">${'ABCD'[i]}</span><span>${esc(o)}</span></button>`).join('')}</div><div id="vres"></div></div>`;
@@ -100,7 +103,8 @@ function renderVerb(){
       if (!ok) sayVerb(v);
     });
   }
-  $('#vq').onclick = () => { VB = null; location.hash = '#verbs'; VIEWS.verbs(); };
+  $('#vq').onclick = () => { VB = null; putRun('cur', null); location.hash = '#verbs'; VIEWS.verbs(); };
+  saveRun();
 }
 
 VIEWS.verbs = () => {

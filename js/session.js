@@ -81,6 +81,7 @@ function tick(){
   const left = (R.end - Date.now()) / 1000, el = $('#timer');
   if (el){ el.textContent = fmtTime(left); el.classList.toggle('warn', left < 300); }
   if (left <= 0){ clearInterval(timerId); toast(t('timeUp')); finishExam(); }
+  else if (Math.round(left) % 5 === 0) saveRun();
 }
 const unitAnswered = u => u.qids.every(id => R.answers[id] !== undefined);
 function renderSession(keepScroll){
@@ -96,6 +97,10 @@ function renderSession(keepScroll){
       const ui = R.units.findIndex(x => x.qids.includes(id));
       return `<button data-jump="${ui}" class="${R.answers[id] !== undefined ? 'ans' : ''} ${ui === R.idx ? 'cur' : ''}">${i + 1}</button>`; }).join('')}</div></details>`;
   }
+  const color = isListening(u.part) ? 'var(--blue)' : 'var(--red)';
+  const note = R.review ? t('ins_review') : R.test && R.test.kind === 'placement' ? t('ins_placement')
+    : exam ? t('ins_exam') + (isListening(u.part) && S.settings.strictAudio ? ' ' + t('ins_strict') : '') : t('ins_practice');
+  h += howTo(u.part, color, note);
   h += unitHTML(u, R.review);
   const last = R.idx === R.units.length - 1;
   h += `<div class="spread" style="margin-top:22px">`;
@@ -106,7 +111,90 @@ function renderSession(keepScroll){
   h += `</div>`;
   appEl.innerHTML = h;
   if (keepScroll) window.scrollTo(0, y);
+  saveRun();
 }
+
+/* ---------- keep the current exercise across reloads, app switches and navigation ----------
+   two slots: 'exam' (a mock test) and 'cur' (practice, flashcards or verbs), so a test is never lost by doing something else */
+const RUNKEY = 'toeic-coach-run';
+const runs = () => { try { return JSON.parse(localStorage.getItem(RUNKEY)) || {}; } catch (e){ return {}; } };
+function putRun(slot, o){
+  const r = runs();
+  if (o) r[slot] = Object.assign(o, {t: Date.now()}); else delete r[slot];
+  try { localStorage.setItem(RUNKEY, JSON.stringify(r)); } catch (e){}
+}
+const rSlot = () => R.mode === 'exam' ? 'exam' : 'cur';
+const unitById = id => GEN.unit(id) || (UNITS[id.split('-')[0]] || []).find(u => u.id === id);
+const againFn = d => !d ? null : d.e ? practiceErrors : () => practice(d.p, d.opt);
+function saveRun(parked){
+  if (R){
+    if (R.result || R.review || R.finished || R.source === 'paper') return;
+    putRun(rSlot(), {k: 'R', parked, mode: R.mode, ctx: R.ctx, title: R.title, back: R.back, idx: R.idx, answers: R.answers, plays: R.plays, start: R.start,
+      left: R.end ? Math.max(1, (R.end - Date.now()) / 1000) : 0, units: R.units.map(u => [u.id, u.qids]), again: R.againD || null,
+      test: R.test ? {id: R.test.id, kind: R.test.kind, full: R.test.full, rand: R.test.rand, n: R.test.n, time: R.test.time} : null});
+  } else if (FC){
+    const idx = FC.idx + (FC.busy ? 1 : 0);
+    putRun('cur', idx < FC.queue.length ? {k: 'FC', parked, queue: FC.queue, idx, ok: FC.ok, ko: FC.ko, seen: [...FC.seen], decks: FC.decks} : null);
+  } else if (typeof VB !== 'undefined' && VB){
+    const idx = VB.idx + (VB.graded ? 1 : 0);
+    putRun('cur', idx < VB.queue.length ? {k: 'VB', parked, mode: VB.mode, queue: VB.queue, idx, ok: VB.ok, ko: VB.ko, seen: [...VB.seen]} : null);
+  }
+}
+function resumeRun(slot){
+  const o = runs()[slot]; if (!o) return false;
+  try {
+    stopSpeech(); clearInterval(timerId); R = null; FC = null; VB = null;
+    if (o.k === 'R'){
+      const units = o.units.map(([id, qids]) => { const u = unitById(id); return u && Object.assign({}, u, {qids}); }).filter(Boolean);
+      if (!units.length || units.some(u => u.qids.some(id => !Q[id]))) throw 0;
+      R = {mode: o.mode, ctx: o.ctx, title: o.title, back: o.back, idx: clamp(o.idx, 0, units.length - 1), answers: o.answers || {}, plays: o.plays || {}, start: o.start,
+        units, test: o.test ? Object.assign({}, o.test, {units}) : null, againD: o.again, again: againFn(o.again)};
+      R.qlist = units.flatMap(u => u.qids);
+      R_qnum = id => R.qlist.indexOf(id) + 1;
+      if (o.left){ R.end = Date.now() + o.left * 1000; timerId = setInterval(tick, 1000); }
+      renderSession();
+    } else if (o.k === 'FC'){
+      const queue = o.queue.filter(id => WORDS[id]); if (o.idx >= queue.length) throw 0;
+      FC = {queue, idx: o.idx, ok: o.ok, ko: o.ko, seen: new Set(o.seen), decks: o.decks, flipped: false};
+      renderCard();
+    } else if (o.k === 'VB'){
+      const queue = o.queue.filter(id => IRV_BY[id]); if (o.idx >= queue.length) throw 0;
+      VB = {mode: o.mode, queue, idx: o.idx, ok: o.ok, ko: o.ko, seen: new Set(o.seen), done: false};
+      renderVerb();
+    } else throw 0;
+    window.scrollTo(0, 0);
+    return true;
+  } catch (e){ putRun(slot, null); return false; }
+}
+/* short description of a saved run, for the "resume" cards */
+function runInfo(slot){
+  const o = runs()[slot]; if (!o) return null;
+  if (o.k === 'R'){
+    const n = o.units.reduce((a, u) => a + u[1].length, 0), done = Object.keys(o.answers || {}).length;
+    return {title: o.title, sub: o.mode === 'exam' ? t('resumeQ', {a: Math.min(n, done + 1), b: n}) + (o.left ? ' · ' + fmtTime(o.left) : '') : t('resumeQ', {a: o.idx + 1, b: o.units.length}),
+      pct: o.mode === 'exam' ? done / n : o.idx / o.units.length, color: o.mode === 'exam' ? 'var(--purple)' : 'var(--red)', exam: o.mode === 'exam'};
+  }
+  return {title: o.k === 'FC' ? t('flashcards') : t('vbTitle'), sub: t('resumeCard', {a: o.idx + 1, b: o.queue.length}), pct: o.idx / o.queue.length, color: 'var(--amber)'};
+}
+function resumeCardsHTML(slots = ['exam', 'cur']){
+  return slots.map(slot => {
+    const i = runInfo(slot); if (!i) return '';
+    return `<div class="resume" style="--c:${i.color}"><div class="grow"><span class="small muted">${i.exam ? t('inProgressExam') : t('inProgressPractice')}</span><b>${esc(i.title)}</b>
+      <div class="progress"><b style="width:${Math.round(i.pct * 100)}%;background:var(--c)"></b></div><span class="small muted">${i.sub}</span></div>
+      <div class="row"><button class="btn" data-resume="${slot}">${t('resume')} →</button><button class="btn sm ghost" data-discard="${slot}">${t('discard')}</button></div></div>`;
+  }).join('');
+}
+function bindResume(onDiscard){
+  $$('[data-resume]').forEach(b => b.onclick = () => { if (!resumeRun(b.dataset.resume)){ toast(t('nothing')); onDiscard(); } });
+  $$('[data-discard]').forEach(b => b.onclick = () => { putRun(b.dataset.discard, null); onDiscard(); });
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveRun(); });
+/* at launch: reopen the exercise that was on screen when the app was closed (less than 12 h ago) */
+function autoResume(){
+  const rs = runs(), best = ['exam', 'cur'].filter(k => rs[k] && !rs[k].parked && Date.now() - rs[k].t < 12 * 3600e3).sort((a, b) => rs[b].t - rs[a].t)[0];
+  if (best && S.onboarded && resumeRun(best)) toast(t('resumeAuto'));
+}
+window.addEventListener('pagehide', () => saveRun());
 function qStem(q, n){
   if (q.part === 'p5') return esc(q.q).replace('___', `<span class="blank">${n}</span>`);
   if (q.part === 'p6') return t('blankN', {n});
@@ -152,7 +240,7 @@ function unitHTML(u, review){
   const qs = u.qids.map(id => qHTML(id, review)).join('');
   const showT = review || (R.mode !== 'exam' && unitAnswered(u));
   if (isListening(u.part)){
-    return `<div class="study single"><div>${audioHTML(u, review)}${showT ? transcriptHTML(u) : ''}${u.part !== 'l2' ? `<p class="small muted">${t('l34Tip')}</p>` : ''}${qs}</div></div>`;
+    return `<div class="study single"><div>${audioHTML(u, review)}${showT ? transcriptHTML(u) : ''}${qs}</div></div>`;
   }
   if (u.part === 'p5') return `<div class="study single"><div>${qs}</div></div>`;
   const s = SETS[u.set];
@@ -195,8 +283,11 @@ function onSessionClick(e){
   else if (act === 'results') showResults(R.result);
   else if (act === 'quit'){
     stopSpeech();
-    if (R.mode === 'exam' && !R.review) modal(`<h2>${t('quitQ')}</h2><p>${t('quitExam')}</p><div class="row"><button class="btn red" id="go">${t('quit')}</button><button class="btn ghost" data-close>${t('cancel')}</button></div>`, (m, close) => m.querySelector('#go').onclick = () => { close(); clearInterval(timerId); R = null; route(); });
-    else { const back = R.back; clearInterval(timerId); R = null; back ? (location.hash = back, route()) : route(); }
+    if (R.mode === 'exam' && !R.review && R.source !== 'paper') modal(`<h2>${t('quitQ')}</h2><p>${t('quitExam')}</p><div class="row"><button class="btn" id="go">${t('quit')}</button><button class="btn red" id="drop">${t('discard')}</button><button class="btn ghost" data-close>${t('cancel')}</button></div>`, (m, close) => {
+      m.querySelector('#go').onclick = () => { close(); saveRun(true); clearInterval(timerId); R = null; location.hash = '#tests'; route(); };
+      m.querySelector('#drop').onclick = () => { close(); putRun('exam', null); clearInterval(timerId); R = null; location.hash = '#tests'; route(); };
+    });
+    else { const back = R.back; if (!R.review && !R.result) putRun(rSlot(), null); clearInterval(timerId); R = null; back ? (location.hash = back, route()) : route(); }
   }
   else return false;
   return true;
@@ -210,7 +301,7 @@ function playUnit(u){
   $('#audio')?.classList.add('playing');
 }
 function finishPractice(){
-  stopSpeech();
+  stopSpeech(); putRun('cur', null); R.finished = true;
   const ids = R.qlist, ok = ids.filter(id => R.answers[id] === 0).length;
   const wrong = ids.filter(id => R.answers[id] !== 0);
   const cats = {}; wrong.forEach(id => { const c = Q[id].c; cats[c] = (cats[c] || 0) + 1; });
@@ -224,7 +315,7 @@ function finishPractice(){
   $('#rev').onclick = () => { R = prev; R.review = true; R.idx = 0; R.mode = 'practice'; renderSession(); };
 }
 function finishExam(){
-  stopSpeech(); clearInterval(timerId);
+  stopSpeech(); clearInterval(timerId); putRun('exam', null);
   const res = gradeAnswers(R.test, R.answers, R.source || 'online', (Date.now() - R.start) / 1000);
   R.result = res;
   if (R.test.kind === 'placement') return finishPlacement(res);
@@ -282,7 +373,7 @@ function practice(part, opt = {}){
   const n = {p5: 10, p6: 2, p7: 3, l2: 10, l3: 2, l4: 2}[part];
   const units = pick(part, opt.n || n, opt);
   if (!units.length){ toast(t('nothing')); return; }
-  startSession({mode: 'practice', units, title: opt.title || PART_NAME(part), again: () => practice(part, opt), back: '#practice'});
+  startSession({mode: 'practice', units, title: opt.title || PART_NAME(part), again: () => practice(part, opt), againD: {p: part, opt}, back: '#practice'});
 }
 function practiceErrors(){
   const ids = Object.keys(S.errors).filter(id => Q[id]);
@@ -291,7 +382,7 @@ function practiceErrors(){
   ids.forEach(id => { const u = unitOf(id); (groups[u.id] || (groups[u.id] = Object.assign({}, u, {qids: []}))).qids.push(id); });
   const units = shuffle(Object.values(groups)).slice(0, 12);
   units.forEach(u => u.qids.sort());
-  startSession({mode: 'practice', ctx: 'errors', units, title: t('errorReview'), again: practiceErrors, back: '#errors'});
+  startSession({mode: 'practice', ctx: 'errors', units, title: t('errorReview'), again: practiceErrors, againD: {e: 1}, back: '#errors'});
 }
 function startTest(test){
   startSession({mode: 'exam', test, units: test.units, title: testTitle(test), time: test.time, back: '#tests'});
@@ -410,11 +501,12 @@ function renderCard(){
   if (FC.idx >= FC.queue.length){
     appEl.innerHTML = `<div class="band"><h1>${t('cardsDone')}</h1><div class="stats"><div class="stat"><b style="color:var(--green)">${FC.ok}</b><span>${t('known')}</span></div><div class="stat"><b style="color:var(--red)">${FC.ko}</b><span>${t('toRelearn')}</span></div></div></div>
       <div class="row"><button class="btn" id="more">${t('moreCards')}</button><a class="btn ghost" href="#home">${t('home')}</a></div>`;
-    const decks = FC.decks; $('#more').onclick = () => startCards(decks); FC = null; return;
+    const decks = FC.decks; $('#more').onclick = () => startCards(decks); FC = null; putRun('cur', null); return;
   }
   const w = WORDS[FC.queue[FC.idx]], c = S.cards[w.id];
   FC.flipped = false;
   appEl.innerHTML = `<div class="qhead"><b>${t('flashcards')}</b><div class="progress"><b style="width:${FC.idx / FC.queue.length * 100}%"></b></div><span class="small muted n">${FC.idx + 1}/${FC.queue.length}</span><button class="btn sm ghost" id="fcq">${t('quit')}</button></div>
+  ${howTo('cards', 'var(--amber)')}
   <div class="fc-wrap">
     <div class="row small muted"><span class="chip ${c ? '' : 'amber'}">${c ? t('box', {b: c.b}) : t('newCard')}</span><span class="chip">${t('lvl' + wlvl(w))}</span><span>${esc(L((DECKS.find(d => d.id === w.deck) || {n: [t('myCards'), t('myCards')]}).n))}</span></div>
     <div class="fc-stage"><div class="fc-under"></div><div class="fc" id="fc" tabindex="0" aria-label="${t('flipHint')}">
@@ -422,7 +514,7 @@ function renderCard(){
       <div class="fc-in"><div class="fc-face">${cardFace(w, true)}<span class="small muted">${t('tapFlip')}</span></div><div class="fc-face fc-back">${cardFace(w, false)}</div></div>
     </div></div>
     <div class="fc-btns"><button class="round no" id="fno" aria-label="${t('dontKnow')}">✗</button><button class="round flip" id="fflip" aria-label="${t('flip')}">⟲</button><button class="round flip" id="fsay" aria-label="${t('listen')}">🔊</button><button class="round yes" id="fyes" aria-label="${t('know')}">✓</button></div>
-    <p class="small muted">${t('swipeHint')} <span class="kbd">←</span> <span class="kbd">→</span> <span class="kbd">${t('space')}</span></p>
+    <p class="small muted kbd-hint"><span class="kbd">←</span> <span class="kbd">→</span> <span class="kbd">${t('space')}</span></p>
   </div>`;
   const el = $('#fc');
   const flip = () => { FC.flipped = !FC.flipped; el.classList.toggle('flip', FC.flipped); };
@@ -430,7 +522,8 @@ function renderCard(){
   $('#fyes').onclick = () => answerCard(true);
   $('#fno').onclick = () => answerCard(false);
   $('#fsay').onclick = () => speak([{text: w.en, role: 'N', seed: 0}]);
-  $('#fcq').onclick = () => { FC = null; route(); };
+  $('#fcq').onclick = () => { FC = null; putRun('cur', null); route(); };
+  saveRun();
   let x0 = null, dx = 0, moved = false;
   el.addEventListener('pointerdown', e => { x0 = e.clientX; dx = 0; moved = false; el.setPointerCapture(e.pointerId); el.classList.add('drag'); el.style.transition = 'none'; });
   el.addEventListener('pointermove', e => {
@@ -456,7 +549,7 @@ function answerCard(ok){
   if (ok){ c.ok++; c.b = Math.min(7, c.b + 1); c.due = addDays(today(), INTERVALS[c.b]); FC.ok++; }
   else { c.b = 1; c.due = today(); FC.ko++; if (!FC.seen.has(id)){ FC.queue.push(id); FC.seen.add(id); } }
   S.xp += ok ? 3 : 1;
-  bump('cards'); save();
+  bump('cards'); save(); saveRun();
   if (el){ el.style.transition = 'transform .3s, opacity .3s'; el.style.transform = `translateX(${ok ? 600 : -600}px) rotate(${ok ? 25 : -25}deg)`; el.style.opacity = 0; }
   setTimeout(() => { if (!FC) return; FC.busy = false; FC.idx++; renderCard(); }, 260);
 }

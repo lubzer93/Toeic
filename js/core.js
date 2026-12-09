@@ -37,7 +37,35 @@ function load(){
   } catch (e){ S = DEF(); }
   if (typeof GEN !== 'undefined'){ GEN.restore(); GEN.prune(); }
 }
-function save(){ S.updated = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e){} }
+let saveWarned = false;
+function save(){
+  S.updated = Date.now();
+  const json = JSON.stringify(S);
+  try { localStorage.setItem(KEY, json); }
+  catch (e){ if (!saveWarned){ saveWarned = true; setTimeout(() => toast(t('saveFail')), 50); } }
+  IDB.put(json);
+}
+/* second copy of the progress in IndexedDB: if local storage is ever emptied, the app restores from it */
+const IDB = {
+  hold: true, timer: 0, db: null,
+  open(){
+    if (!this.db) this.db = new Promise((ok, ko) => {
+      if (!window.indexedDB) return ko();
+      const r = indexedDB.open('toeic-coach', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onsuccess = () => ok(r.result); r.onerror = () => ko();
+    });
+    return this.db;
+  },
+  put(json){
+    if (this.hold) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.open().then(db => db.transaction('kv', 'readwrite').objectStore('kv').put(json, KEY)).catch(() => {}), 800);
+  },
+  get(){
+    return this.open().then(db => new Promise(ok => { const r = db.transaction('kv').objectStore('kv').get(KEY); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); })).catch(() => null);
+  }
+};
 
 /* ---------- i18n ---------- */
 const t = (k, v) => {
@@ -238,6 +266,11 @@ function streak(){
 }
 
 /* ---------- UI helpers ---------- */
+const INFO_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.6v.2"/></svg>';
+/* the instruction box shown at the top of every exercise */
+function howTo(key, color, extra){
+  return `<div class="howto" style="--c:${color || 'var(--blue)'}"><span class="ic">${INFO_SVG}</span><div><b>${t('instruction')}</b><p>${t('ins_' + key)}</p>${extra ? `<p class="sub">${extra}</p>` : ''}</div></div>`;
+}
 function toast(msg){
   const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg;
   document.body.appendChild(el); setTimeout(() => el.remove(), 2600);

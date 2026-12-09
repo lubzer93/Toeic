@@ -1,29 +1,41 @@
 /* Router, navigation, global events, start-up. */
-const ROUTES = ['home', 'cards', 'practice', 'tests', 'write', 'scan', 'errors', 'stats', 'guide', 'prefs'];
-const NAVC = {home: 'var(--ink)', cards: 'var(--amber)', practice: 'var(--red)', tests: 'var(--purple)', write: 'var(--green)', scan: 'var(--blue)', errors: 'var(--red)', stats: 'var(--blue)', guide: 'var(--amber)', prefs: 'var(--ink2)'};
+const ROUTES = ['home', 'cards', 'practice', 'tests', 'write', 'errors', 'stats', 'guide', 'scan', 'prefs', 'verbs', 'more'];
+const TOPNAV = ['home', 'cards', 'practice', 'tests', 'write', 'errors', 'stats', 'guide', 'more'];
+const TABS = ['home', 'cards', 'practice', 'tests', 'more'];
+const NAVC = {home: 'var(--ink)', cards: 'var(--amber)', practice: 'var(--red)', tests: 'var(--purple)', write: 'var(--green)', scan: 'var(--blue)', errors: 'var(--red)', stats: 'var(--blue)', guide: 'var(--amber)', prefs: 'var(--ink2)', more: 'var(--ink)'};
+const TAB_ICON = {
+  home: '<path d="M3.5 10.5 12 4l8.5 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-4v-6h-6v6H5A1.5 1.5 0 0 1 3.5 19z"/>',
+  cards: '<rect x="3.5" y="7" width="13" height="13.5" rx="2.5"/><path d="M8 3.5h10a2.5 2.5 0 0 1 2.5 2.5v11"/>',
+  practice: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>',
+  tests: '<rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 3v2h6V3M9 10.5h6M9 14h6M9 17.5h3"/>',
+  more: '<circle cx="5.5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor"/>'
+};
 function renderNav(cur){
-  $('#nav').innerHTML = ROUTES.map(r => `<a href="#${r}" style="--c:${NAVC[r]}" ${r === cur ? 'aria-current="page"' : ''}><i></i>${t(r)}${r === 'errors' && Object.keys(S.errors).length ? ` <span class="chip red">${Object.keys(S.errors).length}</span>` : ''}</a>`).join('');
+  const nErr = Object.keys(S.errors).length;
+  const topCur = TOPNAV.includes(cur) ? cur : cur ? 'more' : '';
+  $('#nav').innerHTML = TOPNAV.map(r => `<a href="#${r}" style="--c:${NAVC[r]}" ${r === topCur ? 'aria-current="page"' : ''}><i></i>${r === 'more' ? t('moreNav') : t(r)}${r === 'errors' && nErr ? ` <span class="chip red">${nErr}</span>` : ''}</a>`).join('');
+  const tab = TABS.includes(cur) ? cur : cur ? 'more' : '';
+  $('#tabbar').innerHTML = TABS.map(r => `<a href="#${r}" ${r === tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${TAB_ICON[r]}</svg><span>${r === 'more' ? t('moreNav') : t(r)}</span>${r === 'more' && nErr ? '<i class="badge"></i>' : ''}</a>`).join('');
   $$('.lang button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === S.lang));
   document.documentElement.lang = S.lang;
   const a = $('#nav a[aria-current]'); if (a) a.scrollIntoView({block: 'nearest', inline: 'nearest'});
 }
 function route(){
   stopSpeech(); clearInterval(wTimer); document.querySelectorAll('.modal').forEach(m => m.remove());
-  if (R && (R.mode !== 'exam' || R.review || R.result)){ clearInterval(timerId); R = null; }
-  else if (R) clearInterval(timerId);  // an unfinished exam stays resumable from the Tests page
-  FC = null;
-  const h = location.hash.slice(1), r = ROUTES.includes(h) || h === 'verbs' ? h : 'home';
-  if (typeof VB !== 'undefined') VB = null;
+  saveRun(true);  // an unfinished exercise stays resumable from Home (and Tests for a mock test)
+  clearInterval(timerId); R = null; FC = null; VB = null;
+  const h = location.hash.slice(1), r = ROUTES.includes(h) ? h : 'home';
   if (!S.onboarded){ renderNav(''); renderOnboarding(); return; }
   renderNav(r === 'verbs' ? 'cards' : r);
   VIEWS[r]();
+  window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
 document.addEventListener('click', e => {
   if (onSessionClick(e)) return;
-  const b = e.target.closest('[data-part],[data-cat],[data-goal],[data-test],[data-paper],[data-deck],[data-list],[data-placement],#nav a');
+  const b = e.target.closest('[data-part],[data-cat],[data-goal],[data-test],[data-paper],[data-deck],[data-list],[data-placement],#nav a,#tabbar a');
   if (!b) return;
-  if (b.matches('#nav a') && b.getAttribute('href') === location.hash){ e.preventDefault(); route(); return; }
+  if (b.matches('#nav a,#tabbar a') && b.getAttribute('href') === location.hash){ e.preventDefault(); route(); return; }
   if (b.dataset.part) practice(b.dataset.part, b.dataset.k ? {k: +b.dataset.k, n: b.dataset.k === '2' ? 1 : 3, title: PART_NAME('p7') + ' · ' + (b.dataset.k === '2' ? t('multiple') : t('single'))} : {});
   else if (b.dataset.cat){
     const c = b.dataset.cat, part = ['p5', 'p6', 'p7', 'l2', 'l3', 'l4'].find(p => UNITS[p].some(u => u.qids.some(id => Q[id].c === c))) || 'p5';
@@ -45,13 +57,29 @@ document.addEventListener('click', e => {
 });
 $$('.lang button').forEach(b => b.onclick = () => {
   S.lang = b.dataset.lang; save();
-  if (R && !R.result) { renderNav(location.hash.slice(1)); renderSession(true); }
-  else if (FC) { renderNav(location.hash.slice(1)); renderCard(); }
+  const cur = location.hash.slice(1);
+  if (R && !R.result && !R.finished) { renderNav(cur); renderSession(true); }
+  else if (FC) { renderNav(cur); renderCard(); }
+  else if (VB) { renderNav(cur); renderVerb(); }
   else route();
 });
 window.addEventListener('afterprint', () => { $('#print').innerHTML = ''; });
 
-load(); syncCustom(); ensureDay(); save();
+load(); syncCustom(); ensureDay();
+const hadData = !!localStorage.getItem(KEY);
+save();
 route();
+autoResume();
+/* if local storage came back empty, recover the progress from the IndexedDB copy */
+(hadData ? Promise.resolve(null) : IDB.get()).then(json => {
+  IDB.hold = false;
+  if (json){
+    try {
+      const o = JSON.parse(json);
+      if (o && o.profile && o.onboarded){ localStorage.setItem(KEY, json); load(); syncCustom(); route(); toast(t('restoredAuto')); return; }
+    } catch (e){}
+  }
+  save();
+});
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

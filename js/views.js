@@ -38,9 +38,12 @@ VIEWS.home = () => {
   const days = S.profile.exam ? daysBetween(today(), S.profile.exam) : null;
   const weak = weakest(3);
   const goalBtn = {cards: '#cards', p5: 'p5', read: 'read', listen: 'listen', err: 'err'};
+  const next = GOALS.find(g => tg[g.k] > 0 && (d[g.k] || 0) < tg[g.k]);
+  const progress = Object.keys(S.qs).length + Object.keys(S.cards).length;
+  const remind = progress >= 40 && (!S.lastBackup || daysBetween(S.lastBackup, today()) >= 7) && (!S.backupSnooze || S.backupSnooze <= today());
   appEl.innerHTML = `
-  <section class="band">
-    <div class="spread"><h1>${t('lineTo', {n: S.profile.target})}</h1><span class="chip">${t('lvl_' + S.profile.level)}</span></div>
+  <section class="band hero">
+    <div class="spread"><div><span class="eyebrow">${t('hello')} 👋</span><h1>${t('lineTo', {n: S.profile.target})}</h1></div><span class="chip">${t('lvl_' + S.profile.level)}</span></div>
     <div class="metro" id="metro" role="img" aria-label="${t('metroAria', {a: e.total, b: S.profile.target})}"></div>
     <div class="stats">
       <div class="stat"><b>${e.total}</b><span>${e.guess ? t('estTotalGuess') : t('estTotal')}</span></div>
@@ -49,9 +52,13 @@ VIEWS.home = () => {
       <div class="stat"><b>${st}</b><span>${t('streak')}</span></div>
       ${days != null ? `<div class="stat"><b>${days >= 0 ? days : '—'}</b><span>${t('daysLeft')}</span></div>` : ''}
     </div>
+    ${next ? `<div class="next"><span class="small muted">${t('nextStep')}</span><b>${t('goal_' + next.k)}</b><button class="btn" data-goal="${goalBtn[next.k]}">${t('continueBtn')} →</button></div>` : ''}
   </section>
+  ${resumeCardsHTML()}
+  ${remind ? `<div class="resume" style="--c:var(--green)"><div class="grow"><b>${t('backupTitle')}</b><span class="small muted">${t('backupRemind')}</span></div>
+    <div class="row"><button class="btn green" id="bk">${t('backupNow')}</button><button class="btn sm ghost" id="bkl">${t('later')}</button></div></div>` : ''}
   <div class="grid2">
-    <section><div class="spread"><h2>${t('todayGoals')}</h2><span class="chip ${d.done ? 'green' : ''}">${Math.round(dayProgress() * 100)}%</span></div>
+    <section class="band"><div class="spread"><h2>${t('todayGoals')}</h2><span class="chip ${d.done ? 'green' : ''}">${Math.round(dayProgress() * 100)}%</span></div>
       ${GOALS.map(g => {
         const target = tg[g.k], v = d[g.k] || 0, done = target === 0 || v >= target;
         if (g.k === 'err' && target === 0) return `<div class="goal done" style="--c:${g.color}"><span class="name"><i class="dot" style="--c:${g.color}"></i>${t('goal_err')}</span><span class="cnt">${t('noErrorsYet')}</span></div>`;
@@ -60,17 +67,22 @@ VIEWS.home = () => {
           <div class="track"><b style="width:${Math.min(100, v / target * 100)}%"></b></div><span class="cnt">${Math.min(v, target)}/${target}</span></div>`;
       }).join('')}
     </section>
-    <section><h2>${t('forYou')}</h2>
-      ${weak.length ? `<p class="muted small">${t('weakIntro')}</p>${weak.map(w => `<div class="spread" style="padding:8px 0;border-bottom:1px solid var(--line)"><span>${esc(L(CATS[w.c].n))} <span class="chip red">${Math.round(w.acc * 100)}%</span></span><button class="btn sm" data-cat="${w.c}">${t('train')}</button></div>`).join('')}` : `<p class="muted">${t('noWeakYet')}</p>`}
-      <div class="grid" style="margin-top:16px">
-        <div class="tile" style="--c:var(--amber)"><h3>${t('flashcards')}</h3><p class="small muted">${t('cardsDue', {a: dueN, b: newN})}</p><a class="btn sm" href="#cards">${t('open')}</a></div>
-        <div class="tile" style="--c:var(--purple)"><h3>${t('mockTests')}</h3><p class="small muted">${S.tests.length ? t('lastTest', {s: S.tests[S.tests.length - 1].ok + '/' + S.tests[S.tests.length - 1].n}) : t('noTestYet')}</p><a class="btn sm" href="#tests">${t('open')}</a></div>
+    <section class="band"><h2>${t('forYou')}</h2>
+      ${weak.length ? `<p class="muted small">${t('weakIntro')}</p>${weak.map(w => `<div class="spread line"><span>${esc(L(CATS[w.c].n))} <span class="chip red">${Math.round(w.acc * 100)}%</span></span><button class="btn sm ghost" data-cat="${w.c}">${t('train')}</button></div>`).join('')}` : `<p class="muted">${t('noWeakYet')}</p>`}
+      <div class="grid" style="margin-top:18px">
+        <a class="tile link" href="#cards" style="--c:var(--amber)"><h3>${t('flashcards')}</h3><p class="small muted">${t('cardsDue', {a: dueN, b: newN})}</p></a>
+        <a class="tile link" href="#tests" style="--c:var(--purple)"><h3>${t('mockTests')}</h3><p class="small muted">${S.tests.length ? t('lastTest', {s: S.tests[S.tests.length - 1].ok + '/' + S.tests[S.tests.length - 1].n}) : t('noTestYet')}</p></a>
       </div>
-      ${!S.placement ? `<p class="small" style="margin-top:12px">${t('placementHint')} <button class="btn sm ghost" data-placement>${t('placement')}</button></p>` : ''}
-      <p class="small muted" style="margin-top:12px"><b>${t('tipOfDay')}</b> ${esc(tipOfDay())}</p>
+      ${!S.placement ? `<p class="small" style="margin-top:16px">${t('placementHint')} <button class="btn sm ghost" data-placement>${t('placement')}</button></p>` : ''}
+      <p class="tip"><b>${t('tipOfDay')}</b> ${esc(tipOfDay())}</p>
     </section>
   </div>`;
   drawMetro($('#metro'), e.total, S.profile.target);
+  bindResume(VIEWS.home);
+  if (remind){
+    $('#bk').onclick = () => { downloadBackup(); VIEWS.home(); };
+    $('#bkl').onclick = () => { S.backupSnooze = addDays(today(), 3); save(); VIEWS.home(); };
+  }
 };
 function tipOfDay(){
   const tips = Object.values(CATS);
@@ -130,7 +142,7 @@ function dictation(){
   let cur = nextS(), n = 0, sum = 0;
   const draw = () => {
     appEl.innerHTML = `<div class="qhead"><b>${t('dictation')}</b><span class="small muted">${n ? t('dictAvg', {p: Math.round(sum / n * 100), n}) : ''}</span><a class="btn sm ghost" href="#practice">${t('quit')}</a></div>
-    <div class="prose"><div class="audio" id="audio"><button class="btn blue" id="pl">▶ ${t('play')}</button><button class="btn sm ghost" id="slow">🐢 ${t('slow')}</button><span class="wave"><i></i><i></i><i></i><i></i><i></i></span></div>
+    <div class="prose">${howTo('dict', 'var(--blue)')}<div class="audio" id="audio"><button class="btn blue" id="pl">▶ ${t('play')}</button><button class="btn sm ghost" id="slow">🐢 ${t('slow')}</button><span class="wave"><i></i><i></i><i></i><i></i><i></i></span></div>
     <label class="f" for="dt">${t('typeWhat')}</label><textarea id="dt" style="min-height:90px" autocomplete="off" spellcheck="false"></textarea>
     <div class="row" style="margin-top:10px"><button class="btn" id="chk">${t('check')}</button><button class="btn ghost" id="nx">${t('nextSentence')}</button></div><div id="res"></div></div>`;
     const play = rate => { $('#audio').classList.add('playing'); const r0 = S.settings.rate; S.settings.rate = rate; speak([{text: cur, role: 'N', seed: hashStr(cur)}], {onend: () => $('#audio')?.classList.remove('playing')}); S.settings.rate = r0; };
@@ -180,9 +192,8 @@ VIEWS.tests = () => {
   const tile = tst => `<div class="tile" style="--c:${tst.kind === 'listening' ? 'var(--blue)' : 'var(--red)'}"><h3>${testTitle(tst)}</h3>
     <p class="small muted">${t('nq', {n: tst.n})}${tst.time ? ' · ' + Math.round(tst.time / 60) + ' min' : ''}</p>${best(tst.id) ? `<span class="chip green">${t('best')}: ${best(tst.id)}</span>` : ''}
     <div class="row"><button class="btn sm" data-test="${tst.id}">${t('online')}</button><button class="btn sm ghost" data-paper="${tst.id}">${t('paperVersion')}</button></div></div>`;
-  const resume = R && R.mode === 'exam' && !R.review && !R.result;
-  appEl.innerHTML = `<h1>${t('mockTests')}</h1><p class="muted">${t('testsSub')}</p>
-  ${resume ? `<div class="explain"><b>${t('inProgress')}</b> ${esc(R.title)} <button class="btn sm" id="res">${t('resume')}</button></div>` : ''}
+    appEl.innerHTML = `<h1>${t('mockTests')}</h1><p class="muted">${t('testsSub')}</p>
+  ${resumeCardsHTML(['exam'])}
   <section class="band" style="margin-top:16px"><h2>${t('fullReading')}</h2><p>${t('fullReadingSub')}</p><div class="row"><button class="btn red" id="full">${t('startOnline')}</button><button class="btn ghost" id="fullp">${t('paperVersion')}</button></div></section>
   <section class="band"><h2>${t('randomTitle')}</h2><p>${t('randomSub')}</p><div class="row"><button class="btn red" data-rand="reading">${t('randomR')}</button><button class="btn blue" data-rand="listening">${t('randomL')}</button><button class="btn ghost" data-randp="reading">${t('randomR')} · ${t('paperVersion')}</button></div></section>
   <h2>${t('readingMinis')}</h2><p class="small muted">${t('readingMinisSub')}</p><div class="grid">${MINI.filter(x => x.kind === 'reading').map(tile).join('')}</div>
@@ -194,14 +205,14 @@ VIEWS.tests = () => {
   document.querySelectorAll('[data-randp]').forEach(b => b.onclick = () => printTest(randomTest(b.dataset.randp)));
   $('#full').onclick = () => startTest(fullReading());
   $('#fullp').onclick = () => printTest(fullReading());
-  if (resume) $('#res').onclick = () => { renderSession(); if (R.end) timerId = setInterval(tick, 1000); };
+  bindResume(VIEWS.tests);
 };
 
 /* ---------- scan (photo tools) ---------- */
 VIEWS.scan = async () => {
   const papers = Object.entries(S.paper).filter(([id]) => !MINI.find(m => m.id === id)).slice(-10);
   appEl.innerHTML = `<h1>${t('photoTools')}</h1><p class="muted">${t('photoSub')}</p>
-  <section class="band"><h2>${t('gradeSheet')}</h2><p class="small">${t('gradeSheetSub')}</p>
+  ${howTo('scan', 'var(--blue)')}<section class="band"><h2>${t('gradeSheet')}</h2><p class="small">${t('gradeSheetSub')}</p>
     <label class="f" for="tsel">${t('whichTest')}</label>
     <select id="tsel">${MINI.map(m => `<option value="${m.id}">${esc(testTitle(m))} (${m.n} q.)</option>`).join('')}${papers.map(([id, p]) => `<option value="${id}">${esc(testTitle(findTest(id) || {kind: p.kind, full: true}))} — ${esc(p.date)}</option>`).join('')}</select>
     <label class="f" for="sheet">${t('sheetPhoto')}</label><input type="file" id="sheet" accept="image/*" capture="environment">
@@ -224,6 +235,18 @@ VIEWS.write = () => {
 function wNav(k, n){ return `<div class="row"><button class="btn sm ghost" data-wn="-1">←</button><span class="small muted">${WIDX[k] + 1}/${n}</span><button class="btn sm ghost" data-wn="1">→</button></div>`; }
 function bindWNav(box, k, n){ $$('[data-wn]', box).forEach(b => b.onclick = () => { WIDX[k] = (WIDX[k] + (+b.dataset.wn) + n) % n; VIEWS.write(); }); }
 const wc = s => (s.trim().match(/\S+/g) || []).length;
+/* what you type in a writing task is kept per exercise, so nothing is lost if the app closes */
+const DRAFTKEY = 'toeic-coach-drafts';
+function bindDrafts(box, k){
+  let d = {}; try { d = JSON.parse(localStorage.getItem(DRAFTKEY)) || {}; } catch (e){}
+  $$('textarea', box).forEach(ta => {
+    const key = k + ':' + WIDX[k] + ':' + ta.id;
+    if (d[key] && !ta.value) ta.value = d[key];
+    ta.addEventListener('input', () => {
+      try { const o = JSON.parse(localStorage.getItem(DRAFTKEY)) || {}; if (ta.value.trim()) o[key] = ta.value; else delete o[key]; localStorage.setItem(DRAFTKEY, JSON.stringify(o)); } catch (e){}
+    });
+  });
+}
 const RUB = {
   ws: {max: 3, k: ['rb_ws1', 'rb_ws2', 'rb_ws3', 'rb_ws4']},
   em: {max: 4, k: ['rb_em1', 'rb_em2', 'rb_em3', 'rb_em4', 'rb_em5']},
@@ -253,7 +276,7 @@ function startTimer(el, secs){
 }
 function writeSentence(box){
   const it = WS[WIDX.ws];
-  box.innerHTML = `<div class="spread"><h2>${t('wt_ws')}</h2>${wNav('ws', WS.length)}</div><p class="small muted">${t('wsInstr')}</p>
+  box.innerHTML = `<div class="spread"><h2>${t('wt_ws')}</h2>${wNav('ws', WS.length)}</div>${howTo('ws', 'var(--green)', t('wsInstr') + ' ' + t('draftSaved'))}
     <div class="doc"><h4>${t('scene')}</h4>${esc(L(it.s))}</div>
     <p style="margin-top:12px">${t('useWords')} ${it.w.map(w => `<span class="chip amber">${esc(w)}</span>`).join(' ')}</p>
     <textarea id="wsT" style="min-height:90px" placeholder="${t('oneSentence')}"></textarea>
@@ -267,10 +290,11 @@ function writeSentence(box){
   };
   $('#wsM').onclick = () => $('#wsR').innerHTML = `<div class="explain"><b>${t('model')}</b><p>${esc(it.m)}</p></div>`;
   bindSelf(box, 'ws', 'ws', () => $('#wsT').value);
+  bindDrafts(box, 'ws');
 }
 function writeEmail(box){
   const it = EM[WIDX.em];
-  box.innerHTML = `<div class="spread"><h2>${t('wt_em')}</h2>${wNav('em', EM.length)}</div><p class="small muted">${t('emInstr')}</p>
+  box.innerHTML = `<div class="spread"><h2>${t('wt_em')}</h2>${wNav('em', EM.length)}</div>${howTo('em', 'var(--green)', t('emInstr') + ' ' + t('draftSaved'))}
     <div class="doc">${esc(it.p)}</div><p style="margin-top:12px"><b>${esc(L(it.task))}</b></p>
     <div class="spread"><span class="small muted" id="emW">0 ${t('words')}</span><div class="row"><span class="timer" id="emTm">10:00</span><button class="btn sm ghost" id="emSt">${t('startTimer')}</button></div></div>
     <textarea id="emT" placeholder="Dear ..."></textarea>
@@ -280,10 +304,11 @@ function writeEmail(box){
   $('#emSt').onclick = () => startTimer($('#emTm'), 600);
   $('#emM').onclick = () => $('#emR').innerHTML = `<div class="explain"><b>${t('model')}</b><div class="transcript">${esc(it.m)}</div></div>`;
   bindSelf(box, 'em', 'em', () => $('#emT').value);
+  bindDrafts(box, 'em'); $('#emT').oninput({target: $('#emT')});
 }
 function writeEssay(box){
   const it = ES[WIDX.es];
-  box.innerHTML = `<div class="spread"><h2>${t('wt_es')}</h2>${wNav('es', ES.length)}</div><p class="small muted">${t('esInstr')}</p>
+  box.innerHTML = `<div class="spread"><h2>${t('wt_es')}</h2>${wNav('es', ES.length)}</div>${howTo('es', 'var(--green)', t('esInstr') + ' ' + t('draftSaved'))}
     <div class="doc"><h4>${esc(it.f)}</h4>${esc(it.p)}</div>
     <div class="spread" style="margin-top:12px"><span class="small muted" id="esW">0 / 300 ${t('words')}</span><div class="row"><span class="timer" id="esTm">30:00</span><button class="btn sm ghost" id="esSt">${t('startTimer')}</button></div></div>
     <textarea id="esT" style="min-height:300px"></textarea>
@@ -293,10 +318,11 @@ function writeEssay(box){
   $('#esSt').onclick = () => startTimer($('#esTm'), 1800);
   $('#esM').onclick = () => $('#esR').innerHTML = `<div class="explain"><b>${t('structure')}</b><div class="transcript">${esc(ESMODEL)}</div></div>`;
   bindSelf(box, 'es', 'es', () => $('#esT').value);
+  bindDrafts(box, 'es'); $('#esT').oninput({target: $('#esT')});
 }
 function readAloud(box){
   const txt = RA[WIDX.ra];
-  box.innerHTML = `<div class="spread"><h2>${t('wt_ra')}</h2>${wNav('ra', RA.length)}</div><p class="small muted">${t('raInstr')}</p>
+  box.innerHTML = `<div class="spread"><h2>${t('wt_ra')}</h2>${wNav('ra', RA.length)}</div>${howTo('ra', 'var(--green)', t('raInstr'))}
     <div class="doc" style="font-size:18px">${esc(txt)}</div>
     <div class="row" style="margin-top:12px"><button class="btn ghost" id="raL">▶ ${t('listenModel')}</button>${SR ? `<button class="btn red" id="raR">● ${t('record')}</button>` : ''}</div>
     ${SR ? '' : `<p class="explain ko small">${t('noSR')}</p>`}<div id="raOut" style="margin-top:12px"></div>`;
@@ -319,7 +345,7 @@ function readAloud(box){
 }
 function respondQ(box){
   const it = RQ[WIDX.rq], times = [15, 15, 30];
-  box.innerHTML = `<div class="spread"><h2>${t('wt_rq')}</h2>${wNav('rq', RQ.length)}</div><p class="small muted">${t('rqInstr')}</p>
+  box.innerHTML = `<div class="spread"><h2>${t('wt_rq')}</h2>${wNav('rq', RQ.length)}</div>${howTo('rq', 'var(--green)', t('rqInstr') + ' ' + t('draftSaved'))}
     <div class="doc">${esc(L(it.c))}</div>
     ${it.q.map((q, i) => `<div class="q" style="margin-top:16px"><div class="stem"><span class="num">${i + 1}</span>${esc(q)} <span class="chip">${times[i]} s</span></div>
       <div class="row"><button class="btn sm ghost" data-say="${i}">▶ ${t('listen')}</button>${SR ? `<button class="btn sm red" data-rec="${i}">● ${t('answerOral')}</button>` : ''}<span class="timer hide" id="rqt${i}"></span></div>
@@ -337,6 +363,7 @@ function respondQ(box){
     const iv = setInterval(() => { left--; tm.textContent = fmtTime(left); if (left <= 0){ clearInterval(iv); rec.stop(); } }, 1000);
   });
   bindSelf(box, 'rq', 'rq', null);
+  bindDrafts(box, 'rq');
 }
 
 /* ---------- errors ---------- */
@@ -458,11 +485,28 @@ VIEWS.prefs = () => {
   $('#rt').onchange = e => { st.rate = +e.target.value; sv(); };
   $('#sa').onchange = e => { st.strictAudio = e.target.checked; sv(); };
   $('#tv').onclick = () => speak([{text: 'Hello, welcome to the TOEIC listening section.', role: 'W', seed: 0}, {pause: 300}, {text: 'Thank you. I am ready to start.', role: 'M', seed: 0}]);
-  $('#dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], {type: 'application/json'})); a.download = 'toeic-coach-' + today() + '.json'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); S.lastBackup = today(); save(); };
+  $('#dl').onclick = downloadBackup;
   $('#ul').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const o = JSON.parse(await f.text()); if (!o || !o.profile) throw 0; localStorage.setItem(KEY, JSON.stringify(o)); load(); syncCustom(); toast(t('imported')); route(); } catch (er){ toast(t('importErr')); } };
   $('#exp').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify(S)); toast(t('copied')); } catch (er){ modal(`<h2>${t('exportData')}</h2><textarea readonly style="min-height:240px">${esc(JSON.stringify(S))}</textarea><button class="btn" data-close>${t('close')}</button>`); } };
   $('#imp').onclick = () => modal(`<h2>${t('importData')}</h2><p class="small">${t('importNote')}</p><textarea id="ij" style="min-height:200px"></textarea><div class="row" style="margin-top:10px"><button class="btn" id="ok">${t('import')}</button><button class="btn ghost" data-close>${t('cancel')}</button></div>`, (m, close) => m.querySelector('#ok').onclick = () => {
     try { const o = JSON.parse(m.querySelector('#ij').value); if (!o || !o.profile) throw 0; localStorage.setItem(KEY, JSON.stringify(o)); load(); syncCustom(); close(); toast(t('imported')); route(); } catch (er){ toast(t('importErr')); }
   });
   $('#rst').onclick = () => modal(`<h2>${t('reset')}?</h2><p>${t('resetQ')}</p><div class="row"><button class="btn red" id="ok">${t('confirm')}</button><button class="btn ghost" data-close>${t('cancel')}</button></div>`, (m, close) => m.querySelector('#ok').onclick = () => { const lang = S.lang; S = DEF(); S.lang = lang; save(); close(); route(); });
+};
+
+function downloadBackup(){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], {type: 'application/json'}));
+  a.download = 'toeic-coach-' + today() + '.json';
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  S.lastBackup = today(); save();
+}
+
+/* ---------- more: every section, mainly for the phone tab bar ---------- */
+VIEWS.more = () => {
+  const items = [['write', 'var(--green)', '✍️'], ['errors', 'var(--red)', '↺'], ['stats', 'var(--blue)', '📈'], ['verbs', 'var(--amber)', '🔤'], ['guide', 'var(--amber)', '📘'], ['scan', 'var(--blue)', '📷'], ['prefs', 'var(--ink2)', '⚙️']];
+  const nErr = Object.keys(S.errors).length;
+  appEl.innerHTML = `<h1>${t('moreTitle')}</h1>
+  <div class="grid">${items.map(([k, c, ic]) => `<a class="tile link" href="#${k}" style="--c:${c}"><span class="tico">${ic}</span><h3>${k === 'verbs' ? t('vbTitle') : t(k)}${k === 'errors' && nErr ? ` <span class="chip red">${nErr}</span>` : ''}</h3><p class="small muted">${t('more_' + k)}</p></a>`).join('')}</div>`;
 };
